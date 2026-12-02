@@ -538,6 +538,7 @@ local function test_tools_registry()
   assert(table.concat(footer):find("Help", 1, true))
   assert(table.concat(footer):find("Close", 1, true))
   assert(vim.wo[panel.win].winhighlight:find("FloatBorder:LumaResultBorder", 1, true))
+  assert(vim.wo[panel.win].winhighlight:find("EndOfBuffer:LumaNormal", 1, true))
   local initial_width = vim.api.nvim_win_get_width(panel.win)
   local dynamic_title = " Review generated message · c commit staged changes · y copy message "
   panel:set_title(dynamic_title)

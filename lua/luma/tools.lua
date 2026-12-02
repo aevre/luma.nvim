@@ -324,7 +324,7 @@ function M.panel(title, keys, opts)
     wo = {
       wrap = true,
       linebreak = true,
-      winhighlight = "Normal:LumaNormal,NormalNC:LumaNormalNC,FloatBorder:LumaResultBorder,FloatTitle:LumaTitle,FloatFooter:LumaFooter,WinSeparator:LumaSeparator",
+      winhighlight = "Normal:LumaNormal,NormalNC:LumaNormalNC,EndOfBuffer:LumaNormal,FloatBorder:LumaResultBorder,FloatTitle:LumaTitle,FloatFooter:LumaFooter,WinSeparator:LumaSeparator",
     },
     keys = mappings,
     footer_keys = { "?", "q" },
