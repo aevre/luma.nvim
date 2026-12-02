@@ -322,7 +322,7 @@ local function create(name, spec)
     wo = {
       wrap = true,
       linebreak = true,
-      winhighlight = "Normal:LumaNormal,NormalNC:LumaNormalNC,FloatBorder:LumaBorder,FloatTitle:LumaTitle,FloatFooter:LumaFooter,WinSeparator:LumaSeparator",
+      winhighlight = "Normal:LumaNormal,NormalNC:LumaNormalNC,EndOfBuffer:LumaNormal,FloatBorder:LumaBorder,FloatTitle:LumaTitle,FloatFooter:LumaFooter,WinSeparator:LumaSeparator",
     },
     keys = output_keys,
     actions = actions,
@@ -357,7 +357,7 @@ local function create(name, spec)
     wo = {
       wrap = true,
       linebreak = true,
-      winhighlight = "Normal:LumaNormal,NormalNC:LumaNormalNC,FloatBorder:LumaBorder,FloatTitle:LumaTitle,FloatFooter:LumaFooter,WinSeparator:LumaSeparator",
+      winhighlight = "Normal:LumaNormal,NormalNC:LumaNormalNC,EndOfBuffer:LumaNormal,FloatBorder:LumaBorder,FloatTitle:LumaTitle,FloatFooter:LumaFooter,WinSeparator:LumaSeparator",
     },
     keys = input_keys,
     actions = actions,

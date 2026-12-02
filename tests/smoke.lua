@@ -612,6 +612,9 @@ local function test_tool_chat()
   local chat = tool_chat.open("translate", spec)
   assert(chat.model == "only")
   assert(chat.input:valid() and chat.output:valid())
+  for _, window in ipairs({ chat.output, chat.input }) do
+    assert(vim.wo[window.win].winhighlight:find("EndOfBuffer:LumaNormal", 1, true))
+  end
   assert(chat.output.opts.footer == nil)
   local help_count = 0
   for _, item in ipairs(chat.input.opts.footer or {}) do
@@ -683,6 +686,9 @@ local function test_diff_layout()
     end
   end
   assert(#panels == 2)
+  for _, win in ipairs(panels) do
+    assert(vim.wo[win].winhighlight:find("EndOfBuffer:LumaNormal", 1, true))
+  end
   table.sort(panels, function(a, b)
     return vim.api.nvim_win_get_config(a).col < vim.api.nvim_win_get_config(b).col
   end)
@@ -719,6 +725,9 @@ local function test_window_lifecycle()
   assert(not vim.wo[source_win].cursorline)
   assert(ui.valid() and ui.output:valid() and ui.input:valid())
   assert(ui.models:valid() and ui.history:valid())
+  for _, window in ipairs({ ui.output, ui.input, ui.models, ui.history }) do
+    assert(vim.wo[window.win].winhighlight:find("EndOfBuffer:LumaNormal", 1, true))
+  end
   assert(vim.wo[ui.output.win].winhighlight:find("FloatBorder:LumaBorder", 1, true))
   assert(vim.wo[ui.input.win].winhighlight:find("FloatTitle:LumaTitle", 1, true))
   assert(require("luma.config").get().ui.start_insert)
