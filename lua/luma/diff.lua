@@ -128,7 +128,7 @@ function M.show(source, proposed, selection)
     wo = {
       number = true,
       wrap = false,
-      winhighlight = "Normal:LumaNormal,NormalNC:LumaNormalNC,FloatBorder:LumaBorder,FloatTitle:LumaTitle,FloatFooter:LumaFooter,WinSeparator:LumaSeparator",
+      winhighlight = "Normal:LumaNormal,NormalNC:LumaNormalNC,EndOfBuffer:LumaNormal,FloatBorder:LumaBorder,FloatTitle:LumaTitle,FloatFooter:LumaFooter,WinSeparator:LumaSeparator",
     },
     keys = keys,
     footer_keys = { "y", "n" },

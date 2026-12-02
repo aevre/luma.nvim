@@ -46,6 +46,7 @@ local heading_highlights = {
 local window_highlight = table.concat({
   "Normal:LumaNormal",
   "NormalNC:LumaNormalNC",
+  "EndOfBuffer:LumaNormal",
   "FloatBorder:LumaBorder",
   "FloatTitle:LumaTitle",
   "FloatFooter:LumaFooter",
