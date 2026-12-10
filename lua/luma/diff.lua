@@ -130,6 +130,7 @@ function M.show(source, proposed, selection)
       wrap = false,
       winhighlight = "Normal:LumaNormal,NormalNC:LumaNormalNC,EndOfBuffer:LumaNormal,FloatBorder:LumaBorder,FloatTitle:LumaTitle,FloatFooter:LumaFooter,WinSeparator:LumaSeparator",
     },
+    backdrop = false,
     keys = keys,
     footer_keys = { "y", "n" },
   }

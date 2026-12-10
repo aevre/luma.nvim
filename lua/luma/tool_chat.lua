@@ -347,6 +347,7 @@ local function create(name, spec)
       linebreak = true,
       winhighlight = "Normal:LumaNormal,NormalNC:LumaNormalNC,EndOfBuffer:LumaNormal,FloatBorder:LumaBorder,FloatTitle:LumaTitle,FloatFooter:LumaFooter,WinSeparator:LumaSeparator",
     },
+    backdrop = false,
     keys = input_keys,
     actions = actions,
     footer_keys = { "?", "q", "m", "h" },
