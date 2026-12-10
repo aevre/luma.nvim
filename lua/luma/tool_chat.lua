@@ -120,31 +120,35 @@ local function delete_history(chat)
     vim.notify("luma: no " .. chat.name .. " history", vim.log.levels.INFO)
     return
   end
-  vim.ui.select(items, {
-    prompt = "Delete " .. (chat.spec.title or chat.name) .. " history: ",
-    format_item = function(item)
-      local message = item.messages and item.messages[1]
-      local text = vim.trim(((message and message.content) or item.id):gsub("%s+", " "))
-      return ("%s · %s"):format(item.model or "?", text:sub(1, 60))
-    end,
-  }, function(item)
-    if not item then
-      return
+  ---@return nil
+  local function confirm_delete()
+    local item = vim.async.await(3, vim.ui.select, items, {
+      prompt = "Delete " .. (chat.spec.title or chat.name) .. " history: ",
+      format_item = function(entry)
+        local message = entry.messages and entry.messages[1]
+        local text = vim.trim(((message and message.content) or entry.id):gsub("%s+", " "))
+        return ("%s · %s"):format(entry.model or "?", text:sub(1, 60))
+      end,
+    }) --[[@as luma.HistoryEntry?]]
+    if not item or chat.closing then
+      return nil
     end
-    vim.ui.select(
+    local choice = vim.async.await(
+      3,
+      vim.ui.select,
       { "Cancel", "Delete" },
-      { prompt = "Delete this history entry? " },
-      function(choice)
-        if choice ~= "Delete" then
-          return
-        end
-        local ok, err = require("luma.history").delete(item.id, history_config(chat))
-        if not ok then
-          vim.notify("luma: " .. err, vim.log.levels.ERROR)
-        end
-      end
+      { prompt = "Delete this history entry? " }
     )
-  end)
+    if choice ~= "Delete" or chat.closing then
+      return nil
+    end
+    local ok, err = require("luma.history").delete(item.id, history_config(chat))
+    if not ok then
+      vim.notify("luma: " .. err, vim.log.levels.ERROR)
+    end
+    return nil
+  end
+  vim.async.run(confirm_delete):raise_on_error()
 end
 
 ---@param chat luma.ToolChat

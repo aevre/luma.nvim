@@ -796,6 +796,67 @@ local function test_tool_chat()
   assert(tool_chat._chats.translate == nil)
 end
 
+local function test_async_history_selection()
+  local history = require("luma.history")
+  local original_select, original_list, original_delete =
+    vim.ui.select, history.list, history.delete
+  local item = { id = "selected", model = "only", messages = {} }
+  local callback
+  local selections, deleted = 0, 0
+  rawset(vim.ui, "select", function(_, _, on_choice)
+    selections = selections + 1
+    callback = on_choice
+  end)
+  rawset(history, "list", function()
+    return { item }
+  end)
+  rawset(history, "delete", function(id, opts)
+    assert(id == item.id and opts.scope == "tool" and opts.tool == "translate")
+    deleted = deleted + 1
+    return true
+  end)
+  local function choose(value)
+    local on_choice = callback
+    callback = nil
+    on_choice(value)
+  end
+  local luma = require("luma")
+  for stage = 1, 3 do
+    local before = selections
+    luma.history({ scope = "tool", tool = "translate" })
+    if stage > 1 then
+      choose(item)
+    end
+    if stage > 2 then
+      choose("Delete")
+    end
+    choose(nil)
+    assert(selections == before + stage and deleted == 0 and callback == nil)
+  end
+  luma.history({ scope = "all" })
+  choose({ scope = "tool", tool = "translate" })
+  choose(item)
+  choose("Delete")
+  assert(deleted == 0)
+  choose("Delete")
+  assert(deleted == 1 and callback == nil)
+
+  local tool_chat = require("luma.tool_chat")
+  local chat = tool_chat.open("translate", { system = "Translate", model = "only" })
+  chat.input.opts.actions.delete_history(chat.input)
+  choose(item)
+  choose("Delete")
+  assert(deleted == 2)
+  chat.input.opts.actions.delete_history(chat.input)
+  choose(item)
+  tool_chat.close("translate")
+  choose("Delete")
+  assert(deleted == 2 and callback == nil)
+  rawset(vim.ui, "select", original_select)
+  rawset(history, "list", original_list)
+  rawset(history, "delete", original_delete)
+end
+
 local function test_diff_layout()
   local source = vim.api.nvim_create_buf(true, true)
   vim.api.nvim_buf_set_lines(source, 0, -1, false, { "before" })
@@ -1074,6 +1135,7 @@ local function test()
   test_history()
   test_tools_registry()
   test_tool_chat()
+  test_async_history_selection()
   test_diff_layout()
   test_window_lifecycle()
   test_async_session()
