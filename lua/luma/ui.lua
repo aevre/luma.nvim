@@ -346,6 +346,7 @@ local function sidebar_window(title, row, col, width, height, select, delete)
     title = title,
     title_pos = "center",
     ft = "markdown",
+    backdrop = false,
     bo = {
       buftype = "nofile",
       bufhidden = "hide",
