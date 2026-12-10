@@ -183,7 +183,10 @@ function M.save(session, opts)
   if not cfg then
     return nil, config_err
   end
-  vim.fn.mkdir(cfg.path, "p")
+  local made, mkdir_err = pcall(vim.fs.mkdir, cfg.path, { parents = true })
+  if not made then
+    return nil, "failed to create history directory: " .. tostring(mkdir_err)
+  end
   local id = session.id or (os.date("%Y%m%d-%H%M%S") .. "-" .. tostring(vim.uv.hrtime()))
   local valid_id, id_err = history_id(id)
   if not valid_id then

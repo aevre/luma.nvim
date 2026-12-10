@@ -69,7 +69,7 @@ end
 
 local function setup_completion()
   if M.input and M.input:buf_valid() then
-    vim.bo[M.input.buf].completefunc = "v:lua.require'luma.ui'.complete"
+    vim.bo[M.input.buf].completefunc = M.complete
   end
 end
 
@@ -551,13 +551,7 @@ end
 ---@param text? string
 function M.set_input(text)
   M.open()
-  vim.api.nvim_buf_set_lines(
-    M.input.buf,
-    0,
-    -1,
-    false,
-    vim.split(text or "", "\n", { plain = true })
-  )
+  vim.api.nvim_buf_set_lines(M.input.buf, 0, -1, false, (text or "") .. "\n")
 end
 
 function M.clear_input()
@@ -601,14 +595,7 @@ function M.render_stream(delta, title)
   local last = vim.api.nvim_buf_line_count(M.output.buf) - 1
   local line = vim.api.nvim_buf_get_lines(M.output.buf, last, last + 1, false)[1] or ""
   vim.bo[M.output.buf].modifiable = true
-  vim.api.nvim_buf_set_text(
-    M.output.buf,
-    last,
-    #line,
-    last,
-    #line,
-    vim.split(delta, "\n", { plain = true })
-  )
+  vim.api.nvim_buf_set_text(M.output.buf, last, #line, last, #line, delta)
   vim.bo[M.output.buf].modifiable = false
   M.output:set_title(title or " Luma ")
   if follow then

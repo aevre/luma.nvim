@@ -11,7 +11,6 @@ local Win = require("win")
 ---@field name string
 ---@field spec luma.ToolChatSpec
 ---@field model string
----@field token integer
 ---@field output luma.Window
 ---@field input luma.Window
 ---@field request? luma.RequestHandle
@@ -39,9 +38,14 @@ end
 ---@param assistant? string
 local function render(chat, _, assistant)
   local content = chat.error and ("Error: " .. chat.error) or assistant
-  local lines = vim.split(content and content ~= "" and content or " ", "\n", { plain = true })
   vim.bo[chat.output.buf].modifiable = true
-  vim.api.nvim_buf_set_lines(chat.output.buf, 0, -1, false, lines)
+  vim.api.nvim_buf_set_lines(
+    chat.output.buf,
+    0,
+    -1,
+    false,
+    (content and content ~= "" and content or " ") .. "\n"
+  )
   vim.bo[chat.output.buf].modifiable = false
   chat.output:set_title((" %s · %s "):format(chat.spec.title or chat.name, chat.model))
 end
@@ -145,11 +149,10 @@ end
 
 ---@param chat luma.ToolChat
 local function cancel(chat)
-  -- Invalidate captured generations before killing the request.
-  chat.token = chat.token + 1
-  if chat.request then
-    chat.request.kill()
-    chat.request = nil
+  local request = chat.request
+  chat.request = nil
+  if request then
+    request:close()
   end
 end
 
@@ -190,47 +193,33 @@ local function submit(chat)
   chat.error = nil
   vim.api.nvim_buf_set_lines(chat.input.buf, 0, -1, false, { "" })
   render(chat, user, "")
-  -- Ignore callbacks from a cancelled or replaced request generation.
-  chat.token = chat.token + 1
-  local token = chat.token
-  chat.request = require("luma.request").start(model, {
+  local task = require("luma.request").start(model, {
     { role = "system", content = chat.spec.system },
     { role = "user", content = user },
   }, {
     on_delta = function(text)
-      if token ~= chat.token then
-        return
-      end
       chat.assistant = chat.assistant .. text
       render(chat, chat.user, chat.assistant)
     end,
-    on_error = function(err)
-      if token ~= chat.token then
-        return
-      end
-      chat.request = nil
-      chat.error = err
+  })
+  chat.request = task
+  task:on_complete(function(err)
+    if chat.request ~= task then
+      return
+    end
+    chat.request = nil
+    if err then
+      chat.error = tostring(err)
       if chat.input:buf_valid() then
-        vim.api.nvim_buf_set_lines(
-          chat.input.buf,
-          0,
-          -1,
-          false,
-          vim.split(chat.user, "\n", { plain = true })
-        )
+        vim.api.nvim_buf_set_lines(chat.input.buf, 0, -1, false, chat.user .. "\n")
       end
       render(chat, chat.user, chat.assistant)
-      vim.notify("luma: " .. err, vim.log.levels.ERROR)
-    end,
-    on_done = function()
-      if token ~= chat.token then
-        return
-      end
-      chat.request = nil
+      vim.notify("luma: " .. chat.error, vim.log.levels.ERROR)
+    else
       chat.error = nil
       save(chat, chat.user, chat.assistant)
-    end,
-  })
+    end
+  end)
 end
 
 ---@param name string
@@ -260,7 +249,6 @@ local function create(name, spec)
     name = name,
     spec = spec,
     model = spec.model or cfg.model,
-    token = 0,
   }
   ---@cast chat luma.ToolChat
   local actions = {

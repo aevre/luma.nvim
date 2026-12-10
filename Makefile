@@ -15,10 +15,10 @@ fmt-check:
 lint:
 	selene $(LUA_FILES)
 	@tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
-		animate=$$(realpath '$(ANIMATE_NVIM)/lua'); win=$$(realpath '$(WIN_NVIM)/lua'); \
-		awk -v animate="$$animate" -v win="$$win" \
-			'/VIMRUNTIME/ { sub(/"$$/, "\","); print; printf "    \"%s\",\n    \"%s\"\n", animate, win; next } { print }' \
-			.luarc.json.example > "$$tmp/.luarc.json"; \
+		LUMA_LS_CONFIG="$$tmp/.luarc.json" WIN_NVIM='$(WIN_NVIM)' ANIMATE_NVIM='$(ANIMATE_NVIM)' \
+		$(NVIM_BIN) --headless -u NONE \
+			-c 'lua local cfg = vim.json.decode(table.concat(vim.fn.readfile(".luarc.json.example"), "\n")); cfg["workspace.library"] = { "$${3rd}/luv/library", vim.fs.abspath("lua"), vim.env.VIMRUNTIME, vim.fs.abspath(vim.env.WIN_NVIM .. "/lua"), vim.fs.abspath(vim.env.ANIMATE_NVIM .. "/lua") }; vim.fn.writefile({ vim.json.encode(cfg) }, vim.env.LUMA_LS_CONFIG)' \
+			-c 'qa!'; \
 		$(LUA_LS) --check='$(CURDIR)' --checklevel=Warning --check_format=pretty \
 		--configpath="$$tmp/.luarc.json" --logpath="$$tmp/log"
 

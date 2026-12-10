@@ -5,8 +5,7 @@
 ---@field model? string
 ---@field messages luma.Message[]
 ---@field status luma.SessionStatus
----@field request? luma.RequestHandle
----@field token integer
+---@field request? vim.async.Task
 ---@field source_buf? integer
 ---@field pending string
 ---@field error? string
@@ -18,7 +17,6 @@ local M = {
   messages = {},
   status = "idle",
   request = nil,
-  token = 0,
   source_buf = nil,
   pending = "",
   error = nil,
@@ -118,13 +116,11 @@ function M.save()
 end
 
 function M.cancel()
-  -- Incrementing the generation makes any late web or provider callback inert.
-  M.token = M.token + 1
-  local request = M.request ---@type luma.RequestHandle?
-  if request then
-    request.kill()
-  end
+  local request = M.request
   M.request = nil
+  if request then
+    request:close()
+  end
   if M.status == "requesting" then
     M.status = "idle"
     M.pending = ""
@@ -132,56 +128,52 @@ function M.cancel()
   end
 end
 
----Stream the current message list and commit one assistant message on success.
-local function start_request()
-  -- Every request captures a generation token so replaced requests cannot mutate state.
-  M.token = M.token + 1
-  local token = M.token
+---Own web expansion and provider streaming in one cancellable task.
+---@param text? string
+local function start_request(text)
   M.status = "requesting"
   M.pending = ""
   M.error = nil
   render()
-  local model = require("luma.models").get(M.model)
-  if not model then
+  local task = vim.async.run(function()
+    vim.async.await(vim.schedule)
+    if text then
+      local content = require("luma.web").inject(text)
+      M.messages[#M.messages + 1] = { role = "user", content = content }
+    end
+    local model = require("luma.models").get(M.model)
+    if not model then
+      error("unknown model " .. tostring(M.model), 0)
+    end
+    vim.async.await(require("luma.request").start(model, vim.deepcopy(M.messages), {
+      on_delta = function(delta)
+        M.pending = M.pending .. delta
+        require("luma.ui").render_stream(delta, title())
+      end,
+    }))
+    ---@diagnostic disable-next-line: return-type-mismatch -- LuaLS loses vim.async.run task result type.
+    return true
+  end)
+  M.request = task
+  task:on_complete(function(err)
+    -- Cancellation clears ownership before closing, so old tasks cannot finish a new request.
+    if M.request ~= task then
+      return
+    end
+    M.request = nil
     M.status = "idle"
-    M.error = "unknown model " .. tostring(M.model)
-    render()
-    vim.notify("luma: " .. M.error, vim.log.levels.ERROR)
-    return
-  end
-  M.request = require("luma.request").start(model, vim.deepcopy(M.messages), {
-    on_delta = function(text)
-      if token ~= M.token then
-        return
-      end
-      M.pending = M.pending .. text
-      require("luma.ui").render_stream(text, title())
-    end,
-    on_error = function(err)
-      if token ~= M.token then
-        return
-      end
-      M.request = nil
-      M.status = "idle"
-      M.pending = ""
-      M.error = err
-      render()
-      vim.notify("luma: " .. err, vim.log.levels.ERROR)
-    end,
-    on_done = function()
-      if token ~= M.token then
-        return
-      end
-      M.request = nil
-      M.status = "idle"
+    if err then
+      M.error = tostring(err)
+      vim.notify("luma: " .. M.error, vim.log.levels.ERROR)
+    else
       M.messages[#M.messages + 1] = { role = "assistant", content = M.pending }
-      M.pending = ""
       M.error = nil
       M.save()
-      render()
       require("luma.ui").refresh_sidebars()
-    end,
-  })
+    end
+    M.pending = ""
+    render()
+  end)
 end
 
 ---Expand local context, optionally inject web results, then start the provider request.
@@ -201,22 +193,7 @@ function M.submit(text)
     return
   end
   require("luma.ui").clear_input()
-  local token = M.token + 1
-  M.token = token
-  local handle = require("luma.web").inject(expanded, function(content, web_err)
-    if token ~= M.token then
-      return
-    end
-    if not content then
-      vim.notify("luma: " .. web_err, vim.log.levels.ERROR)
-      return
-    end
-    M.messages[#M.messages + 1] = { role = "user", content = content }
-    start_request()
-  end)
-  if handle then
-    M.request = handle
-  end
+  start_request(expanded)
 end
 
 function M.resend()

@@ -1,6 +1,6 @@
 # luma.nvim
 
-一个面向 Neovim 0.10+ 的轻量 LLM 客户端，支持流式 Chat、多模型、历史记录、上下文扩展、可选 Web 搜索和自定义工具。
+一个面向 Neovim 0.13+ 的轻量 LLM 客户端，支持流式 Chat、多模型、历史记录、上下文扩展、可选 Web 搜索和自定义工具。
 
 [English](README.md)
 
@@ -20,7 +20,7 @@
 
 ## 要求
 
-- Neovim 0.10 或更高版本
+- Neovim 0.13 或更高版本
 - `$PATH` 中可用的 `curl`
 - [win.nvim](https://github.com/aevre/win.nvim)
 - [animate.nvim](https://github.com/aevre/animate.nvim)

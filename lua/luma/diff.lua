@@ -78,7 +78,7 @@ function M.show(source, proposed, selection)
       selection.start_col - 1,
       selection.end_line - 1,
       selection.end_col,
-      vim.split(proposed, "\n", { plain = true })
+      proposed
     )
     if not ok then
       vim.notify("luma: cannot apply rewrite: " .. tostring(err), vim.log.levels.ERROR)
@@ -137,13 +137,13 @@ function M.show(source, proposed, selection)
     title = " Original ",
     col = 0.04,
     enter = false,
-    text = vim.split(source, "\n", { plain = true }),
+    text = source,
   }))
   right = Win(vim.tbl_deep_extend("force", common, {
     title = " Rewrite ",
     col = 0.48,
     enter = true,
-    text = vim.split(proposed, "\n", { plain = true }),
+    text = proposed,
   }))
   for _, panel in ipairs({ left, right }) do
     vim.api.nvim_win_call(panel.win, function()

@@ -7,8 +7,8 @@
 | `lua/luma/init.lua`      | 公开 API、命令、setup 和运行时初始化。 |
 | `lua/luma/config.lua`    | 默认配置、合并、校验和共享配置类型。   |
 | `lua/luma/backend.lua`   | 请求体和 OpenAI/Ollama 响应解析。      |
-| `lua/luma/request.lua`   | curl 进程、流式输出、错误和取消。      |
-| `lua/luma/session.lua`   | 主 Chat 状态和请求协调。               |
+| `lua/luma/request.lua`   | 可取消的 async curl task、流式输出和错误。 |
+| `lua/luma/session.lua`   | 主 Chat 状态及结构化 Web/Provider task。 |
 | `lua/luma/ui.lua`        | 主窗口、导航、渲染和来源窗口恢复。     |
 | `lua/luma/history.lua`   | 主 Chat 和工具历史记录。               |
 | `lua/luma/tools.lua`     | 工具注册表和一次性生成。               |
@@ -18,7 +18,7 @@
 | `lua/luma/web.lua`       | Tavily 集成。                          |
 | `tests/smoke.lua`        | Headless 回归测试。                    |
 
-## LuaLS 注解
+## Lua 注解
 
 共享类型定义在负责对应数据的模块中：
 
@@ -30,7 +30,11 @@
 
 其他模块直接复用这些类型。可空字段和回调签名应与实际运行行为一致。
 
-Provider 请求 handle 提供 `kill()`。`ctx.generate()` 返回的公开 handle 同时提供 `cancel()` 和 `kill()`。
+Provider 请求返回带 `kill()` 的 `vim.async.Task`，供现有调用方使用。主 Chat task 持有 Web 搜索及其 Provider 子 task；取消父 task 会关闭当前操作。`ctx.generate()` 返回的公开 handle 仍同时提供 `cancel()` 和 `kill()`。
+
+### EmmyLua 配置
+
+项目的 `.emmyrc.json` 配置了 LuaJIT、Neovim 的 `$VIMRUNTIME`，以及同级目录中的 `win.nvim` 和 `animate.nvim` 依赖。它用于 EmmyLua 分析，与编辑器 LSP 分开；编辑器统一使用 `lua-language-server`（`lua_ls`）。以本目录作为工作区根目录打开。在 Neovim 外启动分析服务时，先导出 `VIMRUNTIME`；依赖位于其他位置时调整 library 路径。配置中不提交本机绝对路径。
 
 ### 本地 LuaLS 配置
 

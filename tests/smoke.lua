@@ -244,6 +244,116 @@ local function test_large_request_body_uses_stdin()
   rawset(vim, "system", original_system)
 end
 
+local function test_api_key_callback()
+  local api_key = require("luma.request").api_key
+  local key, err = api_key(function()
+    return "test-key"
+  end)
+  assert(key == "test-key" and err == nil)
+  key, err = api_key(function()
+    error("key unavailable")
+  end)
+  assert(key == nil and err and err:find("key unavailable", 1, true))
+end
+
+local function test_request_cancellation()
+  local original_system = vim.system
+  local stdout, complete
+  local closed = 0
+  rawset(vim, "system", function(_, opts, callback)
+    stdout, complete = opts.stdout, callback
+    return {
+      close = function(_, on_close)
+        closed = closed + 1
+        if on_close then
+          on_close()
+        end
+      end,
+    }
+  end)
+  local callbacks = 0
+  local function unexpected()
+    callbacks = callbacks + 1
+  end
+  local handle = require("luma.request").start({
+    name = "test",
+    backend = "ollama",
+    model = "test",
+    url = "http://test",
+    stream = true,
+  }, {}, { on_delta = unexpected, on_error = unexpected, on_done = unexpected })
+  assert(vim.wait(100, function()
+    return stdout ~= nil
+  end))
+  handle.kill()
+  handle.kill()
+  stdout(nil, '{"message":{"content":"late"}}\n')
+  complete({ code = 0, stdout = "", stderr = "" })
+  vim.wait(20, function()
+    return callbacks > 0
+  end)
+  rawset(vim, "system", original_system)
+  assert(closed == 1 and callbacks == 0)
+end
+
+local function test_web_search()
+  local original_request = vim.net.request
+  local callback
+  local closed = 0
+  rawset(vim.net, "request", function(method, url, opts, on_response)
+    assert(method == "POST" and url == "https://api.tavily.com/search")
+    assert(opts.retry == 0 and opts.headers["Content-Type"] == "application/json")
+    local body = vim.json.decode(opts.body)
+    assert(body.api_key == "test-key" and body.query == "query" and body.include_answer)
+    callback = on_response
+    return {
+      close = function(_, on_close)
+        closed = closed + 1
+        if on_close then
+          on_close()
+        end
+      end,
+    }
+  end)
+  require("luma.config").get().web_search.api_key = function()
+    return "test-key"
+  end
+  local web = require("luma.web")
+  local function search()
+    return vim.async.run(function()
+      ---@diagnostic disable-next-line: return-type-mismatch -- LuaLS loses vim.async.run task result type.
+      return web.search("query")
+    end)
+  end
+  local task = search()
+  callback(nil, {
+    body = vim.json.encode({
+      answer = "answer",
+      results = {
+        { title = "title", content = "snippet", url = "https://example.com" },
+      },
+    }),
+  })
+  assert(task:wait(100) == "answer\n\n[1] title\nsnippet\nhttps://example.com")
+  task = search()
+  callback("Request failed with status 401")
+  local ok, err = task:pwait(100)
+  assert(not ok and tostring(err):find("Request failed with status 401", 1, true))
+  task = search()
+  callback(nil, { body = "invalid" })
+  ok, err = task:pwait(100)
+  assert(not ok and tostring(err):find("invalid Tavily response", 1, true))
+  local completed_closes = closed
+  task = search()
+  task:close()
+  task:close()
+  callback("Request closed")
+  local cancelled = not task:pwait(100)
+  assert(cancelled and closed == completed_closes + 1)
+  rawset(vim.net, "request", original_request)
+  require("luma.config").get().web_search.api_key = nil
+end
+
 local function test_visual_selection()
   local original = vim.api.nvim_get_current_buf()
   local scratch = vim.api.nvim_create_buf(false, true)
@@ -336,6 +446,13 @@ local function test_history()
     "translate/zh"
   ))
   assert(history.delete("encoded", { scope = "tool", tool = "translate/zh" }))
+  local blocked = dir .. "/not-a-directory"
+  vim.fn.writefile({ "file" }, blocked)
+  local failed, mkdir_err = history.save(
+    { id = "failed", messages = {} },
+    { path = blocked .. "/child" }
+  )
+  assert(not failed and mkdir_err and mkdir_err:find("failed to create history directory", 1, true))
   require("luma.config").get().history = original_history
   local cleared = assert(history.clear(opts))
   assert(cleared.deleted == 2 and #cleared.failed == 0 and #history.list(opts) == 0)
@@ -361,28 +478,40 @@ local function test_tools_registry()
   local original_start = request.start
   local received
   local killed = 0
-  local callbacks
+  local late_completed = false
+  local callbacks, finish
   rawset(request, "start", function(model, messages, opts)
     received = { model = model, messages = messages }
     callbacks = opts
     return {
-      kill = function()
+      close = function()
         killed = killed + 1
+      end,
+      on_complete = function(_, callback)
+        finish = callback
       end,
     }
   end)
-  local handle =
-    tools.generate({ system = "system", user = "user", model = "only", loading = false })
+  local handle = tools.generate({
+    system = "system",
+    user = "user",
+    model = "only",
+    loading = false,
+    on_done = function()
+      late_completed = true
+    end,
+  })
   assert(received.model.name == "only")
   assert(received.messages[1].content == "system" and received.messages[2].content == "user")
   assert(vim.fn.maparg("<C-c>", "n", false, true).desc == "Cancel Luma task")
   handle.cancel()
   handle.kill()
-  assert(killed == 1)
+  finish(nil)
+  assert(killed == 1 and not late_completed)
   assert(vim.fn.maparg("<C-c>", "n", false, true).buffer ~= 1)
   tools.generate({ system = "system", user = "user", model = "only", loading = false })
   assert(vim.fn.maparg("<C-c>", "n", false, true).desc == "Cancel Luma task")
-  callbacks.on_error("test error")
+  finish("test error")
   assert(vim.fn.maparg("<C-c>", "n", false, true).buffer ~= 1)
   local history_panel
   tools.generate({
@@ -397,7 +526,7 @@ local function test_tools_registry()
     end,
   })
   callbacks.on_delta("translated")
-  callbacks.on_done()
+  finish(nil)
   local saved = require("luma.history").list({ scope = "tool", tool = "translate" })
   assert(#saved == 1 and saved[1].kind == "generate" and saved[1].tool == "translate")
   assert(
@@ -423,7 +552,7 @@ local function test_tools_registry()
     end,
   })
   callbacks.on_delta("not saved")
-  callbacks.on_done()
+  finish(nil)
   assert(#require("luma.history").list({ scope = "tool", tool = "translate" }) == 1)
   assert(not vim.bo[history_panel.buf].modifiable)
   assert(history_panel:get_text() == "not saved")
@@ -644,11 +773,15 @@ local function test_tool_chat()
   assert(history.scope == "tool" and history.tool == "translate" and history.max == 3)
   local request = require("luma.request")
   local original_start = request.start
-  rawset(request, "start", function(_, _, opts)
-    vim.schedule(function()
-      opts.on_error("provider unavailable")
-    end)
-    return { kill = function() end }
+  rawset(request, "start", function()
+    return {
+      close = function() end,
+      on_complete = function(_, callback)
+        vim.schedule(function()
+          callback("provider unavailable")
+        end)
+      end,
+    }
   end)
   vim.api.nvim_buf_set_lines(chat.input.buf, 0, -1, false, { "retry me" })
   chat.input.opts.actions.submit(chat.input)
@@ -671,7 +804,7 @@ local function test_diff_layout()
     existing[win] = true
   end
 
-  require("luma.diff").show("before", "after", {
+  require("luma.diff").show("before", "after\n多行\n", {
     bufnr = source,
     start_line = 1,
     end_line = 1,
@@ -697,11 +830,100 @@ local function test_diff_layout()
   local gap = right.col - (left.col + left.width + 2)
   assert(gap >= 0 and gap <= 1)
   vim.api.nvim_win_call(panels[2], function()
-    vim.fn.maparg("q", "n", false, true).callback()
+    vim.fn.maparg("y", "n", false, true).callback()
   end)
+  assert(
+    vim.deep_equal(vim.api.nvim_buf_get_lines(source, 0, -1, false), { "after", "多行", "" })
+  )
   assert(not vim.api.nvim_win_is_valid(panels[1]))
   assert(not vim.api.nvim_win_is_valid(panels[2]))
   vim.api.nvim_buf_delete(source, { force = true })
+end
+
+local function test_async_session()
+  local config = require("luma.config")
+  local dir = vim.fn.tempname()
+  config.setup({
+    model = "async-test",
+    models = { { name = "async-test", backend = "ollama", model = "tiny", stream = true } },
+    web_search = { api_key = "test-key" },
+    history = { path = dir },
+  })
+  local original_system, original_net = vim.system, vim.net.request
+  local web_callback, process_callback, output
+  local web_closes, process_closes = 0, 0
+  rawset(vim.net, "request", function(_, _, _, callback)
+    web_callback = callback
+    return {
+      close = function(_, done)
+        web_closes = web_closes + 1
+        if done then
+          done()
+        end
+      end,
+    }
+  end)
+  rawset(vim, "system", function(_, opts, callback)
+    output, process_callback = opts.stdout, callback
+    return {
+      close = function(_, done)
+        process_closes = process_closes + 1
+        if done then
+          done()
+        end
+      end,
+    }
+  end)
+  local session = require("luma.session")
+  local ui = require("luma.ui")
+  ui.open()
+  session.new()
+  session.submit("@web_search query")
+  assert(vim.wait(100, function()
+    return web_callback ~= nil
+  end) and session.status == "requesting" and session.request)
+  session.cancel()
+  web_callback(nil, { body = '{"answer":"late"}' })
+  assert(web_closes == 1 and #session.messages <= 1 and session.status == "idle")
+
+  web_callback = nil
+  session.submit("@web_search query")
+  assert(vim.wait(100, function()
+    return web_callback ~= nil
+  end))
+  assert(web_callback)
+  web_callback(nil, { body = '{"answer":"answer"}' })
+  assert(vim.wait(100, function()
+    return process_callback ~= nil
+  end))
+  assert(session.messages[#session.messages].content:find("answer", 1, true))
+  output(nil, '{"message":{"content":"ok"},"done":false}\n')
+  output(nil, '{"message":{"content":""},"done":true}\n')
+  process_callback({ code = 0, stderr = "" })
+  assert(vim.wait(100, function()
+    return session.status == "idle"
+  end))
+  assert(session.messages[#session.messages].content == "ok")
+  assert(#require("luma.history").list({ path = dir }) == 1)
+
+  process_callback = nil
+  session.resend()
+  assert(vim.wait(100, function()
+    return process_callback ~= nil
+  end))
+  output(nil, '{"message":{"content":"late"},"done":false}\n')
+  session.cancel()
+  assert(
+    process_closes == 2 and session.status == "idle",
+    vim.inspect({ process_closes, session.status })
+  )
+  assert(process_callback)
+  process_callback({ code = 0, stderr = "" })
+  assert(session.messages[#session.messages].role == "user")
+  ui.destroy()
+  rawset(vim, "system", original_system)
+  rawset(vim.net, "request", original_net)
+  vim.fn.delete(dir, "rf")
 end
 
 local function test_window_lifecycle()
@@ -732,7 +954,7 @@ local function test_window_lifecycle()
   assert(vim.wo[ui.input.win].winhighlight:find("FloatTitle:LumaTitle", 1, true))
   assert(require("luma.config").get().ui.start_insert)
   assert(vim.api.nvim_get_current_win() == ui.input.win)
-  assert(vim.bo[ui.input.buf].completefunc == "v:lua.require'luma.ui'.complete")
+  assert(vim.bo[ui.input.buf].completefunc == ui.complete)
   assert(#vim.api.nvim_get_autocmds({ event = "TextChangedI", buffer = ui.input.buf }) == 0)
   vim.api.nvim_buf_set_lines(ui.input.buf, 0, -1, false, { "/b" })
   vim.api.nvim_win_set_cursor(ui.input.win, { 1, 2 })
@@ -801,8 +1023,8 @@ local function test_window_lifecycle()
   assert(vim.wo[source_win].cursorline)
   ui.open()
   assert(ui.valid())
-  ui.set_input("translate this")
-  assert(ui.input_text() == "translate this")
+  ui.set_input("translate this\n多行\n")
+  assert(ui.input_text() == "translate this\n多行\n")
   ui.clear_input()
   assert(ui.input_text() == "")
   ui.render({ "##  You", "", "hello", "", "## 󰚩 Assistant", "", "" }, " Test… ", true)
@@ -844,6 +1066,9 @@ local function test()
   test_empty_response()
   test_stream_response_debug_shape()
   test_large_request_body_uses_stdin()
+  test_api_key_callback()
+  test_request_cancellation()
+  test_web_search()
   test_visual_selection()
   test_context_completion()
   test_history()
@@ -851,6 +1076,7 @@ local function test()
   test_tool_chat()
   test_diff_layout()
   test_window_lifecycle()
+  test_async_session()
 end
 
 local ok, err = xpcall(test, debug.traceback)
