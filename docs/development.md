@@ -32,6 +32,8 @@ Reuse those types in other modules. Keep nilability and callback signatures cons
 
 A provider request returns a `vim.async.Task` with `kill()` for existing callers. The main Chat task owns web search and its provider child, so cancelling the parent closes whichever operation is active. The public handle returned by `ctx.generate()` exposes both `cancel()` and `kill()`.
 
+History browsing and tool-history deletion await `vim.ui.select()` inside tasks so selection, action, and confirmation run sequentially. Cancelling a selection exits the flow. Tool-history deletion checks whether its chat has closed after each selection, before continuing. Single-step UI callbacks and the loading animation's timer remain callback-based.
+
 ### EmmyLua configuration
 
 The tracked `.emmyrc.json` configures EmmyLua for LuaJIT, Neovim's `$VIMRUNTIME`, and the sibling `win.nvim` and `animate.nvim` dependencies. It is for EmmyLua analysis and is separate from the editor LSP. Use `lua-language-server` (`lua_ls`) for editor integration. Open this directory as the workspace root. When starting an analyzer outside Neovim, export `VIMRUNTIME` first; adjust the library paths if dependencies are elsewhere. No machine-specific absolute paths are committed.

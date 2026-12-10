@@ -102,6 +102,7 @@ local function show_tool_history(item, tool)
   panel:show()
 end
 
+---@async
 ---@param opts luma.HistoryOptions
 local function select_history(opts)
   local items = require("luma.history").list(opts)
@@ -109,57 +110,64 @@ local function select_history(opts)
     vim.notify("luma: no saved history", vim.log.levels.INFO)
     return
   end
-  vim.ui.select(items, {
+  local item = vim.async.await(3, vim.ui.select, items, {
     prompt = (opts.scope == "tool" and opts.tool or "Luma") .. " history: ",
     format_item = history_label,
-  }, function(item)
-    if not item then
-      return
-    end
-    if opts.scope ~= "tool" then
-      require("luma.ui").open()
-      require("luma.session").restore(item)
-      return
-    end
-    vim.ui.select({ "Open", "Delete", "Cancel" }, { prompt = "History action: " }, function(action)
-      if action == "Open" then
-        show_tool_history(item, opts.tool)
-      elseif action == "Delete" then
-        vim.ui.select(
-          { "Cancel", "Delete" },
-          { prompt = "Delete this history entry? " },
-          function(choice)
-            if choice == "Delete" then
-              local ok, err = M.history_delete(item.id, opts)
-              if not ok then
-                vim.notify("luma: " .. err, vim.log.levels.ERROR)
-              end
-            end
-          end
-        )
+  }) --[[@as luma.HistoryEntry?]]
+  if not item then
+    return
+  end
+  if opts.scope ~= "tool" then
+    require("luma.ui").open()
+    require("luma.session").restore(item)
+    return
+  end
+  local action = vim.async.await(
+    3,
+    vim.ui.select,
+    { "Open", "Delete", "Cancel" },
+    { prompt = "History action: " }
+  )
+  if action == "Open" then
+    show_tool_history(item, opts.tool)
+  elseif action == "Delete" then
+    local choice = vim.async.await(
+      3,
+      vim.ui.select,
+      { "Cancel", "Delete" },
+      { prompt = "Delete this history entry? " }
+    )
+    if choice == "Delete" then
+      local ok, err = M.history_delete(item.id, opts)
+      if not ok then
+        vim.notify("luma: " .. err, vim.log.levels.ERROR)
       end
-    end)
-  end)
+    end
+  end
 end
 
 ---Browse main-chat history, one tool scope, or all discovered scopes.
 ---@param opts? luma.HistoryOptions
 function M.history(opts)
   opts = opts or { scope = "chat" }
-  if opts.scope ~= "all" then
-    select_history(opts)
-    return
-  end
-  vim.ui.select(require("luma.history").scopes(), {
-    prompt = "Luma history scope: ",
-    format_item = function(item)
-      return item.scope == "chat" and "Main chat" or item.tool
-    end,
-  }, function(scope)
+  ---@return nil
+  local function browse()
+    if opts.scope ~= "all" then
+      select_history(opts)
+      return nil
+    end
+    local scope = vim.async.await(3, vim.ui.select, require("luma.history").scopes(), {
+      prompt = "Luma history scope: ",
+      format_item = function(item)
+        return item.scope == "chat" and "Main chat" or item.tool
+      end,
+    }) --[[@as luma.HistoryScope?]]
     if scope then
       select_history({ scope = scope.scope, tool = scope.tool })
     end
-  end)
+    return nil
+  end
+  vim.async.run(browse):raise_on_error()
 end
 
 ---Delete one entry without prompting; confirmation belongs to interactive callers.
