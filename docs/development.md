@@ -7,8 +7,8 @@
 | `lua/luma/init.lua`      | Public API, commands, setup, and runtime bootstrap.                   |
 | `lua/luma/config.lua`    | Defaults, option merging, validation, and shared configuration types. |
 | `lua/luma/backend.lua`   | Request bodies and OpenAI/Ollama response parsing.                    |
-| `lua/luma/request.lua`   | curl process lifecycle, streaming, errors, and cancellation.          |
-| `lua/luma/session.lua`   | Main Chat state and request coordination.                             |
+| `lua/luma/request.lua`   | Cancellable async curl task, streaming, and errors.                    |
+| `lua/luma/session.lua`   | Main Chat state and structured web/provider task.                     |
 | `lua/luma/ui.lua`        | Main windows, navigation, rendering, and source-window restoration.   |
 | `lua/luma/history.lua`   | Saved Chat and tool history.                                          |
 | `lua/luma/tools.lua`     | Tool registry and one-off generation.                                 |
@@ -18,7 +18,7 @@
 | `lua/luma/web.lua`       | Tavily integration.                                                   |
 | `tests/smoke.lua`        | Headless regression tests.                                            |
 
-## LuaLS annotations
+## Lua annotations
 
 Define shared types in the module that owns the data:
 
@@ -30,7 +30,11 @@ Define shared types in the module that owns the data:
 
 Reuse those types in other modules. Keep nilability and callback signatures consistent with runtime behavior.
 
-A provider request handle exposes `kill()`. The public handle returned by `ctx.generate()` exposes both `cancel()` and `kill()`.
+A provider request returns a `vim.async.Task` with `kill()` for existing callers. The main Chat task owns web search and its provider child, so cancelling the parent closes whichever operation is active. The public handle returned by `ctx.generate()` exposes both `cancel()` and `kill()`.
+
+### EmmyLua configuration
+
+The tracked `.emmyrc.json` configures EmmyLua for LuaJIT, Neovim's `$VIMRUNTIME`, and the sibling `win.nvim` and `animate.nvim` dependencies. It is for EmmyLua analysis and is separate from the editor LSP. Use `lua-language-server` (`lua_ls`) for editor integration. Open this directory as the workspace root. When starting an analyzer outside Neovim, export `VIMRUNTIME` first; adjust the library paths if dependencies are elsewhere. No machine-specific absolute paths are committed.
 
 ### Local LuaLS configuration
 

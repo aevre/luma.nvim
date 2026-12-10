@@ -2,11 +2,12 @@ local backend = require("luma.backend")
 
 ---@class luma.RequestCallbacks
 ---@field on_delta luma.DeltaCallback
----@field on_error fun(error: string)
----@field on_done fun()
+---@field on_error? fun(error: string)
+---@field on_done? fun()
 
----@class luma.RequestHandle
+---@class luma.RequestHandle: vim.async.Task
 ---@field kill fun()
+---@field close fun(self: luma.RequestHandle, callback?: fun())
 
 local M = {}
 local next_id = 0
@@ -28,7 +29,10 @@ end
 local function api_key(value)
   if type(value) == "function" then
     local ok, result = pcall(value)
-    return ok and result or nil, ok and nil or result
+    if not ok then
+      return nil, result
+    end
+    return result
   end
   if type(value) ~= "string" or value == "" then
     return nil
@@ -93,157 +97,168 @@ function M.start(model, messages, opts)
   local received = false
   -- Once set by completion or cancellation, late process callbacks become inert.
   local done = false
-  local key, key_err = api_key(model.api_key)
-  if key_err then
-    local err = "API key function failed: " .. tostring(key_err)
-    debug.log("request.error", { id = id, error = err })
-    vim.schedule(function()
-      opts.on_error(err)
-    end)
-    return { kill = function() end }
-  end
+  local task = vim.async.run(function()
+    -- Let callers store the task before setup or completion can fail.
+    vim.async.await(vim.schedule)
+    local key, key_err = api_key(model.api_key)
+    if key_err then
+      error("API key function failed: " .. tostring(key_err), 0)
+    end
 
-  local args = {
-    "curl",
-    "--no-buffer",
-    "--silent",
-    "--show-error",
-    "--request",
-    "POST",
-    "--header",
-    "Content-Type: application/json",
-  }
-  if model.backend == "openai" and key and key ~= "" then
-    args[#args + 1] = "--header"
-    args[#args + 1] = "Authorization: Bearer " .. key
-  end
-  args[#args + 1] = "--data-binary"
-  args[#args + 1] = "@-"
-  args[#args + 1] = model.url
-  for _, header in ipairs(model.headers or {}) do
-    table.insert(args, #args, "--header")
-    table.insert(args, #args, header)
-  end
+    local args = {
+      "curl",
+      "--no-buffer",
+      "--silent",
+      "--show-error",
+      "--request",
+      "POST",
+      "--header",
+      "Content-Type: application/json",
+    }
+    if model.backend == "openai" and key and key ~= "" then
+      args[#args + 1] = "--header"
+      args[#args + 1] = "Authorization: Bearer " .. key
+    end
+    args[#args + 1] = "--data-binary"
+    args[#args + 1] = "@-"
+    args[#args + 1] = model.url
+    for _, header in ipairs(model.headers or {}) do
+      table.insert(args, #args, "--header")
+      table.insert(args, #args, header)
+    end
 
-  local parser = stream
-      and parser_for(model, function(text)
-        if done then
+    local parser = stream
+        and parser_for(model, function(text)
+          if done then
+            return
+          end
+          received = received or text:find("%S") ~= nil
+          output_bytes = output_bytes + #text
+          if vim.in_fast_event() then
+            vim.schedule(function()
+              if not done then
+                opts.on_delta(text)
+              end
+            end)
+          else
+            opts.on_delta(text)
+          end
+        end, observe_response)
+      or nil
+
+    ---@type vim.SystemCompleted
+    ---@diagnostic disable-next-line: assign-type-mismatch -- LuaLS cannot infer vim.async.await callback returns.
+    local result = vim.async.await(3, vim.system, args, {
+      text = true,
+      stdin = vim.json.encode(body),
+      timeout = model.timeout or cfg.timeout,
+      stdout = function(_, data)
+        if not data or done then
           return
         end
-        received = received or text:find("%S") ~= nil
-        output_bytes = output_bytes + #text
-        if vim.in_fast_event() then
-          vim.schedule(function()
-            if not done then
-              opts.on_delta(text)
-            end
-          end)
+        response_bytes = response_bytes + #data
+        response_chunks = response_chunks + 1
+        -- Streaming responses are parsed incrementally; non-streaming output is buffered whole.
+        if stream and parser then
+          local _, err = parser(data, false)
+          parse_error = parse_error or err
         else
-          opts.on_delta(text)
+          stdout = stdout .. data
         end
-      end, observe_response)
-    or nil
-
-  local process = vim.system(args, {
-    text = true,
-    stdin = vim.json.encode(body),
-    timeout = model.timeout or cfg.timeout,
-    stdout = function(_, data)
-      if not data or done then
-        return
-      end
-      response_bytes = response_bytes + #data
-      response_chunks = response_chunks + 1
-      -- Streaming responses are parsed incrementally; non-streaming output is buffered whole.
-      if stream and parser then
-        local _, err = parser(data, false)
-        parse_error = parse_error or err
-      else
-        stdout = stdout .. data
-      end
-    end,
-    stderr = function(_, data)
-      if data then
-        stderr = stderr .. data
-      end
-    end,
-  }, function(result)
-    vim.schedule(function()
-      if done then
-        return
-      end
-      if stream and parser and not parse_error then
-        local _, err = parser("", true)
-        parse_error = err
-      end
-      done = true
-      local clean_stderr = stderr ~= "" and stderr or result.stderr or ""
-      local diagnostics = {
-        id = id,
-        elapsed_ms = math.floor((vim.uv.hrtime() - started) / 1000000),
-        exit_code = result.code,
-        response_bytes = response_bytes,
-        response_chunks = response_chunks,
-        stderr_bytes = #clean_stderr,
-      }
-      local function log_result(event)
-        diagnostics.response_events = response_events
-        diagnostics.response_first = first_shape
-        diagnostics.response_last = last_shape
-        debug.log(event, diagnostics)
-      end
-      if result.code ~= 0 then
-        local message = vim.trim(clean_stderr ~= "" and clean_stderr or "curl failed")
-        local err = ("request failed (%d): %s"):format(result.code, message)
+      end,
+      stderr = function(_, data)
+        if data then
+          stderr = stderr .. data
+        end
+      end,
+    })
+    vim.async.await(vim.schedule)
+    if stream and parser and not parse_error then
+      local _, err = parser("", true)
+      parse_error = err
+    end
+    done = true
+    local clean_stderr = stderr ~= "" and stderr or result.stderr or ""
+    local diagnostics = {
+      id = id,
+      elapsed_ms = math.floor((vim.uv.hrtime() - started) / 1000000),
+      exit_code = result.code,
+      response_bytes = response_bytes,
+      response_chunks = response_chunks,
+      stderr_bytes = #clean_stderr,
+    }
+    local function log_result(event)
+      diagnostics.response_events = response_events
+      diagnostics.response_first = first_shape
+      diagnostics.response_last = last_shape
+      debug.log(event, diagnostics)
+    end
+    if result.code ~= 0 then
+      local message = vim.trim(clean_stderr ~= "" and clean_stderr or "curl failed")
+      local err = ("request failed (%d): %s"):format(result.code, message)
+      diagnostics.error = err
+      log_result("request.error")
+      error(err, 0)
+    end
+    if parse_error then
+      diagnostics.error = parse_error
+      log_result("request.error")
+      error(parse_error, 0)
+    end
+    if not stream then
+      local text, err = backend.parse_response(model, stdout, observe_response)
+      if not text then
         diagnostics.error = err
         log_result("request.error")
-        opts.on_error(err)
-        return
+        error(err or "provider response could not be parsed", 0)
       end
-      if parse_error then
-        diagnostics.error = parse_error
-        log_result("request.error")
-        opts.on_error(parse_error)
-        return
-      end
-      if not stream then
-        local text, err = backend.parse_response(model, stdout, observe_response)
-        if not text then
-          diagnostics.error = err
-          log_result("request.error")
-          opts.on_error(err or "provider response could not be parsed")
-          return
-        end
-        received = text:find("%S") ~= nil
-        output_bytes = #text
-        opts.on_delta(text)
-      end
-      if not received then
-        local err = "provider returned an empty response"
-        diagnostics.error = err
-        log_result("request.error")
-        opts.on_error(err)
-        return
-      end
-      diagnostics.output_bytes = output_bytes
-      log_result("request.done")
-      opts.on_done()
-    end)
+      received = text:find("%S") ~= nil
+      output_bytes = #text
+      opts.on_delta(text)
+    end
+    if not received then
+      local err = "provider returned an empty response"
+      diagnostics.error = err
+      log_result("request.error")
+      error(err, 0)
+    end
+    diagnostics.output_bytes = output_bytes
+    log_result("request.done")
+    ---@diagnostic disable-next-line: return-type-mismatch -- LuaLS loses vim.async.run task result type.
+    return true
   end)
-
-  return {
-    kill = function()
-      if done then
-        return
-      end
+  ---@cast task luma.RequestHandle
+  local cancelled = false
+  local close = task.close
+  task.close = function(self, callback)
+    if not self:completed() and not cancelled then
+      cancelled = true
       done = true
       debug.log(
         "request.cancel",
         { id = id, elapsed_ms = math.floor((vim.uv.hrtime() - started) / 1000000) }
       )
-      pcall(process.kill, process, 15)
-    end,
-  }
+    end
+    close(self, callback)
+  end
+  task.kill = function()
+    task:close()
+  end
+  task:on_complete(function(err)
+    done = true
+    if cancelled then
+      return
+    end
+    if err then
+      if opts.on_error then
+        opts.on_error(tostring(err))
+      end
+    elseif opts.on_done then
+      opts.on_done()
+    end
+  end)
+  ---@cast task luma.RequestHandle
+  return task
 end
 
 M.api_key = api_key

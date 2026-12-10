@@ -390,7 +390,7 @@ function M.generate(spec)
     finish_request(request_id)
     clear_spinner()
     if request then
-      request.kill()
+      request:close()
     end
     vim.notify("luma: task cancelled", vim.log.levels.INFO)
   end
@@ -404,54 +404,51 @@ function M.generate(spec)
     on_delta = function(text)
       result = result .. text
     end,
-    on_error = function(err)
-      finish_request(request_id)
-      clear_spinner()
-      if spec.on_error then
-        spec.on_error(err)
-      end
-      vim.notify("luma: " .. err, vim.log.levels.ERROR)
-    end,
-    on_done = function()
-      finish_request(request_id)
-      clear_spinner()
-      result = M.strip_fence(result)
-      if spec.tool and spec.history ~= false then
-        local _, history_err = require("luma.history").save({
-          kind = "generate",
-          tool = spec.tool,
-          model = model_name,
-          messages = {
-            { role = "user", content = spec.user },
-            { role = "assistant", content = result },
-          },
-        }, { scope = "tool", tool = spec.tool, max = spec.history_max })
-        if history_err then
-          vim.notify("luma: " .. history_err, vim.log.levels.ERROR)
-        end
-      end
-      local dimensions = result_size(result)
-      local output
-      output = M.panel((spec.title or " Luma… "):gsub("…", ""), {
-        q = function(self)
-          self:destroy()
-        end,
-        ["<Esc>"] = "close",
-      }, vim.tbl_deep_extend("force", dimensions, spec.window or {}))
-      vim.bo[output.buf].modifiable = true
-      vim.api.nvim_buf_set_lines(
-        output.buf,
-        0,
-        -1,
-        false,
-        vim.split(result, "\n", { plain = true })
-      )
-      vim.bo[output.buf].modifiable = spec.editable == true
-      if spec.on_done then
-        spec.on_done(result, output)
-      end
-    end,
   })
+  local task = request
+  task:on_complete(function(err)
+    if not pending[request_id] then
+      return
+    end
+    finish_request(request_id)
+    clear_spinner()
+    if err then
+      if spec.on_error then
+        spec.on_error(tostring(err))
+      end
+      vim.notify("luma: " .. tostring(err), vim.log.levels.ERROR)
+      return
+    end
+    result = M.strip_fence(result)
+    if spec.tool and spec.history ~= false then
+      local _, history_err = require("luma.history").save({
+        kind = "generate",
+        tool = spec.tool,
+        model = model_name,
+        messages = {
+          { role = "user", content = spec.user },
+          { role = "assistant", content = result },
+        },
+      }, { scope = "tool", tool = spec.tool, max = spec.history_max })
+      if history_err then
+        vim.notify("luma: " .. history_err, vim.log.levels.ERROR)
+      end
+    end
+    local dimensions = result_size(result)
+    local output
+    output = M.panel((spec.title or " Luma… "):gsub("…", ""), {
+      q = function(self)
+        self:destroy()
+      end,
+      ["<Esc>"] = "close",
+    }, vim.tbl_deep_extend("force", dimensions, spec.window or {}))
+    vim.bo[output.buf].modifiable = true
+    vim.api.nvim_buf_set_lines(output.buf, 0, -1, false, result .. "\n")
+    vim.bo[output.buf].modifiable = spec.editable == true
+    if spec.on_done then
+      spec.on_done(result, output)
+    end
+  end)
   return handle
 end
 

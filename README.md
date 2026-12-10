@@ -1,6 +1,6 @@
 # luma.nvim
 
-A small Neovim 0.10+ LLM client with streaming chat, multiple models, saved history, context expansion, optional web search, and user-defined tools.
+A small Neovim 0.13+ LLM client with streaming chat, multiple models, saved history, context expansion, optional web search, and user-defined tools.
 
 [简体中文](README.zh-CN.md)
 
@@ -20,7 +20,7 @@ The built-in panel keys move focus between Models, History, Prompt, and Chat. Se
 
 ## Requirements
 
-- Neovim 0.10 or newer
+- Neovim 0.13 or newer
 - `curl` in `$PATH`
 - [win.nvim](https://github.com/aevre/win.nvim)
 - [animate.nvim](https://github.com/aevre/animate.nvim)
