@@ -1345,6 +1345,8 @@ local function test_window_lifecycle()
   ui.open()
   assert(not vim.wo[source_win].cursorline)
   assert(ui.valid() and ui.output:valid() and ui.input:valid())
+  assert(vim.bo[ui.output.buf].filetype == "markdown")
+  assert(vim.bo[ui.input.buf].filetype ~= "markdown")
   assert(ui.models:valid() and ui.history:valid())
   assert(vim.fn.maparg("t", "n", false, true).desc == "Toggle thinking")
   for _, window in ipairs({ ui.output, ui.input, ui.models, ui.history }) do

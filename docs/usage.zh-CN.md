@@ -25,7 +25,7 @@
 
 启用 `ui.start_insert` 时，Prompt 打开后会进入 Insert 模式。只有光标已经位于底部时，流式输出才会自动跟随，因此手动向上滚动后不会被拉回底部。
 
-Chat 的身份标签使用图标与纯文本，用户输入和回复正文仍按 Markdown 显示。支持 `reasoning_content` 的模型会在 Chat 中以 Markdown 引用显示独立的 Thinking 内容，最终回复显示在 Assistant 区块。思考内容仅在当前会话中显示，不会保存到历史、传入后续对话或作为工具结果；恢复历史时只显示最终回复。若生成上限在思考阶段耗尽而未产生最终回复，请提高 `max_tokens`。
+Chat 的身份标签使用图标与纯文本，用户输入和回复正文仍按 Markdown 显示。Chat 输出 Buffer 使用 `markdown` filetype，已安装的 Markdown 渲染插件可在该窗口生效；Prompt 不受影响。支持 `reasoning_content` 的模型会在 Chat 中以 Markdown 引用显示独立的 Thinking 内容，最终回复显示在 Assistant 区块。思考内容仅在当前会话中显示，不会保存到历史、传入后续对话或作为工具结果；恢复历史时只显示最终回复。若生成上限在思考阶段耗尽而未产生最终回复，请提高 `max_tokens`。
 
 ## 上下文
 
