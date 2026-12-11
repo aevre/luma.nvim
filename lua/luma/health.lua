@@ -44,7 +44,9 @@ function M.check()
       ok(("Model `%s` uses Ollama and does not require an API key"):format(model.name))
     else
       local key = model.api_key
-      if key == nil or key == "" then
+      if (key == nil or key == "") and model.backend == "llama.cpp" then
+        ok(("Model `%s` uses llama.cpp without an API key"):format(model.name))
+      elseif key == nil or key == "" then
         warn(("Model `%s` has no API key configured"):format(model.name))
       elseif type(key) == "function" then
         ok(("Model `%s` has an API key callback configured"):format(model.name))

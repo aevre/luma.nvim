@@ -1,6 +1,6 @@
 # Providers and API keys
 
-Luma supports OpenAI-compatible chat-completion endpoints and Ollama chat.
+Luma supports OpenAI-compatible chat-completion endpoints, Ollama chat, and llama.cpp.
 
 Provider URLs, model names, and account limits change. Check the provider's own documentation when a request fails or a model is removed.
 
@@ -83,6 +83,20 @@ models = {
 
 Ollama does not need an API key. Start Ollama and install the selected model before sending a request.
 
+## llama.cpp
+
+```lua
+models = {
+  codegemma = {
+    backend = "llama.cpp",
+    model = "bartowski/codegemma-2b-GGUF:Q6_K",
+    url = "http://127.0.0.1:12312/v1/chat/completions",
+  },
+}
+```
+
+llama.cpp uses the OpenAI-compatible Chat Completions endpoint for streaming and non-streaming requests. The default URL is `http://127.0.0.1:8080/v1/chat/completions`; set the full `url` if the server uses another port. Local servers usually need no API key; configure `api_key` to send a Bearer token if authentication is enabled. The `model` must match an ID returned by the server's `/v1/models` endpoint.
+
 ## Multiple models
 
 ```lua
@@ -113,5 +127,6 @@ Use `:LumaModel` to switch models.
 - **HTTP error**: verify the full endpoint, model name, account access, and provider status.
 - **Timeout**: increase the global or per-model `timeout`.
 - **Ollama connection failure**: confirm the server is running and the URL uses `/api/chat`.
+- **llama.cpp connection failure**: confirm the server port and full `/v1/chat/completions` URL, and check the model ID through `/v1/models`.
 
 Enable `debug = true` to log request lifecycle details. Debug output does not include keys, prompts, or generated content.

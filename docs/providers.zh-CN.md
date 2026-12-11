@@ -1,6 +1,6 @@
 # 模型平台和 API Key
 
-Luma 支持 OpenAI 兼容的 Chat Completions 接口和 Ollama Chat。
+Luma 支持 OpenAI 兼容的 Chat Completions 接口、Ollama Chat 和 llama.cpp。
 
 平台地址、模型名称和账户限制可能变化。如果请求失败或模型下线，请以平台自己的文档为准。
 
@@ -83,6 +83,20 @@ models = {
 
 Ollama 不需要 API Key。发送请求前需要启动 Ollama，并安装对应模型。
 
+## llama.cpp
+
+```lua
+models = {
+  codegemma = {
+    backend = "llama.cpp",
+    model = "bartowski/codegemma-2b-GGUF:Q6_K",
+    url = "http://127.0.0.1:12312/v1/chat/completions",
+  },
+}
+```
+
+llama.cpp 使用 OpenAI 兼容的 Chat Completions 接口，支持流式和非流式请求。默认地址是 `http://127.0.0.1:8080/v1/chat/completions`；如果服务运行在其他端口，设置完整 `url`。本地服务通常无需 API Key；若服务启用了认证，可配置 `api_key` 发送 Bearer token。`model` 必须与服务的 `/v1/models` 返回的模型 ID 一致。
+
 ## 多模型
 
 ```lua
@@ -113,5 +127,6 @@ require("luma").setup({
 - **HTTP error**：检查完整接口地址、模型名称、账户权限和平台状态。
 - **Timeout**：提高全局或单个模型的 `timeout`。
 - **Ollama 无法连接**：确认服务已启动，并且地址使用 `/api/chat`。
+- **llama.cpp 无法连接**：确认服务端口及完整 `/v1/chat/completions` 地址，并通过 `/v1/models` 检查模型 ID。
 
 设置 `debug = true` 可以查看请求生命周期。调试输出不会包含密钥、完整 Prompt 或生成内容。

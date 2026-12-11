@@ -7,7 +7,7 @@
 
 ---@class luma.ModelInput
 ---@field name? string
----@field backend? "openai"|"ollama"
+---@field backend? "openai"|"ollama"|"llama.cpp"
 ---@field model? string
 ---@field url? string
 ---@field api_key? luma.ApiKey
@@ -18,7 +18,7 @@
 
 ---@class luma.ModelConfig: luma.ModelInput
 ---@field name string
----@field backend "openai"|"ollama"
+---@field backend "openai"|"ollama"|"llama.cpp"
 ---@field model string
 ---@field url string
 ---@field stream boolean
@@ -190,12 +190,14 @@ local function normalize_models(models)
     if not model.name or not model.model then
       error("luma: each model needs a name and model")
     end
-    if model.backend ~= "openai" and model.backend ~= "ollama" then
+    if model.backend ~= "openai" and model.backend ~= "ollama" and model.backend ~= "llama.cpp" then
       error("luma: unsupported backend " .. tostring(model.backend))
     end
     model.stream = model.stream ~= false
     if model.backend == "openai" then
       model.url = model.url or "https://api.openai.com/v1/chat/completions"
+    elseif model.backend == "llama.cpp" then
+      model.url = model.url or "http://127.0.0.1:8080/v1/chat/completions"
     else
       model.url = model.url or "http://127.0.0.1:11434/api/chat"
     end

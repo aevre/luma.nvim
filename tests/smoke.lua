@@ -16,15 +16,17 @@ local function test_config()
     ui = { width = 0.5 },
     models = {
       local_ollama = { backend = "ollama", model = "qwen2.5-coder" },
+      local_llama = { backend = "llama.cpp", model = "bartowski/codegemma-2b-GGUF:Q6_K" },
       remote = { backend = "openai", model = "test-model", api_key = "TEST_KEY" },
     },
     model = "local_ollama",
   })
   assert(value.prompt == "test" and value.debug == false)
   assert(value.ui.width == 0.5 and value.ui.height == 0.8)
-  assert(#value.models == 2 and value.models[1].name == "local_ollama")
-  assert(value.models[1].url == "http://127.0.0.1:11434/api/chat")
-  assert(value.models[2].url == "https://api.openai.com/v1/chat/completions")
+  assert(#value.models == 3 and value.models[1].name == "local_llama")
+  assert(value.models[1].url == "http://127.0.0.1:8080/v1/chat/completions")
+  assert(value.models[2].url == "http://127.0.0.1:11434/api/chat")
+  assert(value.models[3].url == "https://api.openai.com/v1/chat/completions")
   local again = config.setup({ models = { { name = "only", backend = "ollama", model = "tiny" } } })
   assert(again.model == "only" and #again.models == 1)
   local original_notify = vim.notify
@@ -55,6 +57,13 @@ local function test_openai_parser()
   local done, err = parse("data: [DONE]\n\n", false)
   assert(done and not err)
   assert(table.concat(chunks) == "hello!")
+
+  parse = require("luma.backend").openai_parser(function(text)
+    chunks[#chunks + 1] = text
+  end)
+  assert(not parse('data: {"choices":[{"delta":{"content":null}}]}\n\n', false))
+  assert(not parse('data: {"choices":[{"delta":{"content":"ok"}}]}\n\n', false))
+  assert(table.concat(chunks) == "hello!ok")
 end
 
 local function test_openai_json_fallback()
@@ -242,6 +251,62 @@ local function test_large_request_body_uses_stdin()
     return completed
   end))
   rawset(vim, "system", original_system)
+end
+
+local function test_llama_cpp_request()
+  local original_system = vim.system
+  local config = require("luma.config")
+  for _, stream in ipairs({ true, false }) do
+    local output, completed, failure = {}, false, nil
+    local model = {
+      name = "local",
+      backend = "llama.cpp",
+      model = "bartowski/codegemma-2b-GGUF:Q6_K",
+      url = "http://127.0.0.1:12312/v1/chat/completions",
+      stream = stream,
+    }
+    if not stream then
+      model.api_key = "test-key"
+    end
+    config.setup({ models = { model } })
+    rawset(vim, "system", function(args, opts, callback)
+      assert(args[#args] == model.url)
+      assert(vim.tbl_contains(args, "Authorization: Bearer test-key") == not stream)
+      local body = vim.json.decode(opts.stdin)
+      assert(body.model == model.model and body.stream == stream)
+      if stream then
+        opts.stdout(nil, 'data: {"choices":[{"delta":{"content":"hel')
+        opts.stdout(nil, 'lo"}}]}\n\ndata: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n')
+        opts.stdout(nil, "data: [DONE]\n\n")
+      else
+        opts.stdout(nil, '{"choices":[{"message":{"content":"hello"}}]}')
+      end
+      vim.schedule(function()
+        callback({ code = 0, stdout = "", stderr = "" })
+      end)
+      return { kill = function() end }
+    end)
+    require("luma.request").start(model, { { role = "user", content = "hi" } }, {
+      on_delta = function(text)
+        output[#output + 1] = text
+      end,
+      on_error = function(err)
+        failure = err
+      end,
+      on_done = function()
+        completed = true
+      end,
+    })
+    assert(vim.wait(100, function()
+      return completed or failure ~= nil
+    end))
+    assert(
+      not failure and table.concat(output) == "hello",
+      tostring(failure) .. ": " .. table.concat(output)
+    )
+  end
+  rawset(vim, "system", original_system)
+  config.setup({ models = { { name = "only", backend = "ollama", model = "tiny" } } })
 end
 
 local function test_api_key_callback()
@@ -1122,6 +1187,7 @@ local function test()
   test_config()
   test_openai_parser()
   test_openai_json_fallback()
+  test_llama_cpp_request()
   test_ollama_parser()
   test_ollama_think_option()
   test_empty_response()

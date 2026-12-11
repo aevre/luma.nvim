@@ -16,7 +16,7 @@ The four coordinated windows can be opened without sending a provider request.
 
 ![Navigating between Luma workspace panels](docs/navigation.gif)
 
-The built-in panel keys move focus between Models, History, Prompt, and Chat. Sending a request still requires a configured provider and API key.
+The built-in panel keys move focus between Models, History, Prompt, and Chat. Sending a request requires a configured provider; local Ollama and llama.cpp servers usually need no API key.
 
 ## Requirements
 
@@ -88,7 +88,7 @@ Run it with `:LumaTool explain` or from a Visual selection.
 - [Getting started](docs/getting-started.md)
 - [Using Luma](docs/usage.md)
 - [Configuration](docs/configuration.md)
-- [Providers and API keys](docs/providers.md)
+- [Providers and API keys, including llama.cpp](docs/providers.md)
 - [Writing tools](docs/tools.md)
 - [Lua API](docs/api.md)
 - [Development](docs/development.md)

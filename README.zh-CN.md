@@ -16,7 +16,7 @@
 
 ![在 Luma 工作区面板之间导航](docs/navigation.gif)
 
-内置面板按键可在 Models、History、Prompt 和 Chat 之间移动焦点；发送请求仍需要配置 provider 和 API key。
+内置面板按键可在 Models、History、Prompt 和 Chat 之间移动焦点；发送请求仍需要配置 provider，本地 Ollama 和 llama.cpp 服务通常不需要 API key。
 
 ## 要求
 
@@ -88,7 +88,7 @@ opts = {
 - [快速开始](docs/getting-started.zh-CN.md)
 - [使用 Luma](docs/usage.zh-CN.md)
 - [配置](docs/configuration.zh-CN.md)
-- [模型平台和 API Key](docs/providers.zh-CN.md)
+- [模型平台和 API Key（含 llama.cpp）](docs/providers.zh-CN.md)
 - [编写工具](docs/tools.zh-CN.md)
 - [Lua API](docs/api.zh-CN.md)
 - [开发](docs/development.zh-CN.md)

@@ -115,7 +115,7 @@ function M.start(model, messages, opts)
       "--header",
       "Content-Type: application/json",
     }
-    if model.backend == "openai" and key and key ~= "" then
+    if model.backend ~= "ollama" and key and key ~= "" then
       args[#args + 1] = "--header"
       args[#args + 1] = "Authorization: Bearer " .. key
     end

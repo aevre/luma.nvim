@@ -54,7 +54,7 @@ It may also be a list when every item has a `name` field.
 | Field     | Meaning                                                              |
 | --------- | -------------------------------------------------------------------- |
 | `name`    | Required only in list form.                                          |
-| `backend` | `"openai"` or `"ollama"`. Defaults to `"openai"`.                    |
+| `backend` | `"openai"`, `"ollama"`, or `"llama.cpp"`. Defaults to `"openai"`.                    |
 | `model`   | Model identifier sent to the provider.                               |
 | `url`     | Chat endpoint.                                                       |
 | `api_key` | Environment variable name, literal key, or function returning a key. |
