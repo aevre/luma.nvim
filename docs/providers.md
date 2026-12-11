@@ -91,9 +91,12 @@ models = {
     backend = "llama.cpp",
     model = "bartowski/codegemma-2b-GGUF:Q6_K",
     url = "http://127.0.0.1:12312/v1/chat/completions",
+    think = true,
   },
 }
 ```
+
+`think = true` sends `chat_template_kwargs = { enable_thinking = true }` in the request body; `think = false` explicitly disables thinking. Omitting `think` leaves the server default unchanged. This requires a llama.cpp chat template that supports the parameter; Ollama continues to use its own `think` field. Press `t` in the main Chat to toggle thinking for the current model temporarily.
 
 llama.cpp uses the OpenAI-compatible Chat Completions endpoint for streaming and non-streaming requests. The default URL is `http://127.0.0.1:8080/v1/chat/completions`; set the full `url` if the server uses another port. Local servers usually need no API key; configure `api_key` to send a Bearer token if authentication is enabled. The `model` must match an ID returned by the server's `/v1/models` endpoint. Requests set `<|im_end|>`, `<|im_start|>`, and `<|file_separator|>` as stop sequences to prevent the model from generating subsequent chat turns. Models using other chat templates may require corresponding stop rules on the llama.cpp server.
 

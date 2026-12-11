@@ -21,11 +21,11 @@
 - **Models** 切换当前模型。
 - **History** 恢复或删除 Chat 历史。
 
-使用 `i`、`o`、`m` 和 `h` 在窗口间移动。按 `<CR>` 选择条目，`<Esc>` 返回 Prompt，`?` 查看键位，`q` 关闭整组窗口。
+使用 `i`、`o`、`m` 和 `h` 在窗口间移动。按 `<CR>` 选择条目，`<Esc>` 返回 Prompt，`?` 查看键位，`q` 关闭整组窗口。在 Chat 或 Prompt 的普通模式按 `t` 可切换当前 Ollama / llama.cpp 模型的思考模式；标题显示 `think on/off/default`。切换只影响后续主 Chat 请求，不修改模型配置；新建或恢复会话会清除切换状态，正在请求时不能切换。
 
 启用 `ui.start_insert` 时，Prompt 打开后会进入 Insert 模式。只有光标已经位于底部时，流式输出才会自动跟随，因此手动向上滚动后不会被拉回底部。
 
-支持 `reasoning_content` 的模型会在 Chat 中显示独立的 Thinking 区块，最终回复显示在 Assistant 区块。思考内容仅在当前会话中显示，不会保存到历史、传入后续对话或作为工具结果；恢复历史时只显示最终回复。若生成上限在思考阶段耗尽而未产生最终回复，请提高 `max_tokens`。
+Chat 的身份标签使用图标与纯文本，用户输入和回复正文仍按 Markdown 显示。支持 `reasoning_content` 的模型会在 Chat 中以 Markdown 引用显示独立的 Thinking 内容，最终回复显示在 Assistant 区块。思考内容仅在当前会话中显示，不会保存到历史、传入后续对话或作为工具结果；恢复历史时只显示最终回复。若生成上限在思考阶段耗尽而未产生最终回复，请提高 `max_tokens`。
 
 ## 上下文
 
