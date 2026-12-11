@@ -8,6 +8,7 @@
 ---@field request? vim.async.Task
 ---@field source_buf? integer
 ---@field pending string
+---@field reasoning string
 ---@field error? string
 
 ---@class luma.Session: luma.SessionState
@@ -19,6 +20,7 @@ local M = {
   request = nil,
   source_buf = nil,
   pending = "",
+  reasoning = "",
   error = nil,
 }
 
@@ -35,13 +37,25 @@ end
 local headings = {
   user = "##  You",
   assistant = "## 󰚩 Assistant",
+  thinking = "## Thinking",
   error = "##  Error",
 }
 
 local function render()
   local lines = {}
-  for _, message in ipairs(M.messages) do
+  for i, message in ipairs(M.messages) do
     if message.role ~= "system" then
+      if
+        M.status == "idle"
+        and M.reasoning ~= ""
+        and i == #M.messages
+        and message.role == "assistant"
+      then
+        lines[#lines + 1] = headings.thinking
+        lines[#lines + 1] = ""
+        vim.list_extend(lines, vim.split(M.reasoning, "\n", { plain = true }))
+        lines[#lines + 1] = ""
+      end
       local heading = headings[message.role] or ("## " .. message.role)
       lines[#lines + 1] = heading
       lines[#lines + 1] = ""
@@ -50,10 +64,24 @@ local function render()
     end
   end
   if M.status == "requesting" then
-    lines[#lines + 1] = headings.assistant
-    lines[#lines + 1] = ""
-    vim.list_extend(lines, vim.split(M.pending, "\n", { plain = true }))
+    if M.reasoning ~= "" then
+      lines[#lines + 1] = headings.thinking
+      lines[#lines + 1] = ""
+      vim.list_extend(lines, vim.split(M.reasoning, "\n", { plain = true }))
+      lines[#lines + 1] = ""
+    end
+    if M.reasoning == "" or M.pending ~= "" then
+      lines[#lines + 1] = headings.assistant
+      lines[#lines + 1] = ""
+      vim.list_extend(lines, vim.split(M.pending, "\n", { plain = true }))
+    end
   elseif M.error then
+    if M.reasoning ~= "" then
+      lines[#lines + 1] = headings.thinking
+      lines[#lines + 1] = ""
+      vim.list_extend(lines, vim.split(M.reasoning, "\n", { plain = true }))
+      lines[#lines + 1] = ""
+    end
     lines[#lines + 1] = headings.error
     lines[#lines + 1] = ""
     lines[#lines + 1] = M.error
@@ -81,6 +109,7 @@ function M.new()
   M.messages = base_messages()
   M.status = "idle"
   M.pending = ""
+  M.reasoning = ""
   M.error = nil
   M.source_buf = vim.api.nvim_get_current_buf()
   require("luma.ui").clear_input()
@@ -96,6 +125,7 @@ function M.restore(saved)
   M.messages = vim.deepcopy(saved.messages or base_messages())
   M.status = "idle"
   M.pending = ""
+  M.reasoning = ""
   M.error = nil
   render()
   require("luma.ui").refresh_sidebars()
@@ -124,6 +154,7 @@ function M.cancel()
   if M.status == "requesting" then
     M.status = "idle"
     M.pending = ""
+    M.reasoning = ""
     render()
   end
 end
@@ -133,6 +164,7 @@ end
 local function start_request(text)
   M.status = "requesting"
   M.pending = ""
+  M.reasoning = ""
   M.error = nil
   render()
   local task = vim.async.run(function()
@@ -147,8 +179,22 @@ local function start_request(text)
     end
     vim.async.await(require("luma.request").start(model, vim.deepcopy(M.messages), {
       on_delta = function(delta)
+        local first_answer = M.pending == "" and M.reasoning ~= ""
         M.pending = M.pending .. delta
-        require("luma.ui").render_stream(delta, title())
+        if first_answer then
+          render()
+        else
+          require("luma.ui").render_stream(delta, title())
+        end
+      end,
+      on_reasoning = function(delta)
+        local first = M.reasoning == ""
+        M.reasoning = M.reasoning .. delta
+        if first or M.pending ~= "" then
+          render()
+        else
+          require("luma.ui").render_stream(delta, title())
+        end
       end,
     }))
     ---@diagnostic disable-next-line: return-type-mismatch -- LuaLS loses vim.async.run task result type.

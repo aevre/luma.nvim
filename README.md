@@ -66,7 +66,7 @@ export OPENROUTER_API_KEY="..."
 :LumaCancel
 ```
 
-The main UI contains Chat, Prompt, Models, and History windows. Add `/buffer`, `/file path`, or `@web_search query` to a prompt to include extra context.
+The main UI contains Chat, Prompt, Models, and History windows. Models with a reasoning field show thinking separately from the final answer in Chat. Add `/buffer`, `/file path`, or `@web_search query` to a prompt to include extra context.
 
 Luma does not register concrete tools by default. Add tools to the same `opts` table:
 

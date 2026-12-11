@@ -25,6 +25,8 @@ Use `i`, `o`, `m`, and `h` to move between them. Press `<CR>` to select an item,
 
 Prompt starts in Insert mode when `ui.start_insert` is enabled. Streaming follows the output only while the cursor is already at the bottom, so manual scrolling is not interrupted.
 
+Models that provide `reasoning_content` show a separate Thinking section in Chat; the final reply appears under Assistant. Thinking is visible only in the current session and is not saved to history, sent in later turns, or used as a tool result. Restoring history shows only the final reply. If generation runs out of tokens during thinking before producing an answer, increase `max_tokens`.
+
 ## Context
 
 Add context directives anywhere in a prompt:

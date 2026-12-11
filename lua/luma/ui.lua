@@ -41,6 +41,7 @@ local highlight_namespace = vim.api.nvim_create_namespace("luma")
 local heading_highlights = {
   ["##  You"] = "LumaUser",
   ["## 󰚩 Assistant"] = "LumaAssistant",
+  ["## Thinking"] = "LumaAssistant",
   ["##  Error"] = "LumaError",
 }
 local window_highlight = table.concat({
