@@ -397,6 +397,7 @@ local function create_float()
   local history_row = top + model_outer_height + gap
 
   M.output = Win(vim.tbl_deep_extend("force", common(" Luma ", false), {
+    bo = { filetype = "markdown" },
     position = "float",
     width = main_width,
     height = output_height,
@@ -467,6 +468,7 @@ local function create_split()
   local cfg = require("luma.config").get().ui
   local vertical = cfg.position == "left" or cfg.position == "right"
   M.output = Win(vim.tbl_deep_extend("force", common(" Luma ", false), {
+    bo = { filetype = "markdown" },
     position = cfg.position,
     width = vertical and cfg.width or nil,
     height = vertical and nil or cfg.height,

@@ -25,7 +25,7 @@ Use `i`, `o`, `m`, and `h` to move between them. Press `<CR>` to select an item,
 
 Prompt starts in Insert mode when `ui.start_insert` is enabled. Streaming follows the output only while the cursor is already at the bottom, so manual scrolling is not interrupted.
 
-Chat labels use icons and plain text; user input and reply bodies still render as Markdown. Models that provide `reasoning_content` show thinking as a Markdown blockquote in Chat; the final reply appears under Assistant. Thinking is visible only in the current session and is not saved to history, sent in later turns, or used as a tool result. Restoring history shows only the final reply. If generation runs out of tokens during thinking before producing an answer, increase `max_tokens`.
+Chat labels use icons and plain text; user input and reply bodies still render as Markdown. The Chat output buffer uses the `markdown` filetype so installed Markdown renderers can attach; Prompt is unaffected. Models that provide `reasoning_content` show thinking as a Markdown blockquote in Chat; the final reply appears under Assistant. Thinking is visible only in the current session and is not saved to history, sent in later turns, or used as a tool result. Restoring history shows only the final reply. If generation runs out of tokens during thinking before producing an answer, increase `max_tokens`.
 
 ## Context
 
