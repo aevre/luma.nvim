@@ -129,4 +129,4 @@ require("luma").setup({
 - **Ollama 无法连接**：确认服务已启动，并且地址使用 `/api/chat`。
 - **llama.cpp 无法连接**：确认服务端口及完整 `/v1/chat/completions` 地址，并通过 `/v1/models` 检查模型 ID。
 
-设置 `debug = true` 可以查看请求生命周期。调试输出不会包含密钥、完整 Prompt 或生成内容。
+设置 `debug = true` 可以查看请求生命周期、回答/思考字节数、结束原因和生成 token 数。若报空回答但 `reasoning_bytes > 0`、`finish_reason=length`，表示生成上限在思考阶段耗尽；可提高 `max_tokens`。调试输出不会包含密钥、完整 Prompt、响应正文或生成内容。
