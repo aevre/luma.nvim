@@ -69,6 +69,10 @@ function M.start(model, messages, opts)
   local response_bytes = 0
   local response_chunks = 0
   local response_events = 0
+  local answer_bytes = 0
+  local reasoning_bytes = 0
+  local completion_tokens
+  local finish_reason
   local first_shape
   local last_shape
   local debug = require("luma.debug")
@@ -79,6 +83,24 @@ function M.start(model, messages, opts)
     response_events = response_events + 1
     last_shape = backend.response_shape(data)
     first_shape = first_shape or last_shape
+    local choice = type(data.choices) == "table" and data.choices[1] or nil
+    local message = type(choice) == "table" and (choice.delta or choice.message) or data.message
+    if type(message) == "table" then
+      if type(message.content) == "string" then
+        answer_bytes = answer_bytes + #message.content
+      end
+      local reasoning = message.reasoning_content or message.thinking
+      if type(reasoning) == "string" then
+        reasoning_bytes = reasoning_bytes + #reasoning
+      end
+    end
+    local reason = type(choice) == "table" and choice.finish_reason or nil
+    if reason == "stop" or reason == "length" or reason == "tool_calls" then
+      finish_reason = reason
+    end
+    if type(data.usage) == "table" and type(data.usage.completion_tokens) == "number" then
+      completion_tokens = data.usage.completion_tokens
+    end
   end
   debug.log("request.start", {
     id = id,
@@ -204,6 +226,10 @@ function M.start(model, messages, opts)
       diagnostics.response_events = response_events
       diagnostics.response_first = first_shape
       diagnostics.response_last = last_shape
+      diagnostics.answer_bytes = answer_bytes
+      diagnostics.reasoning_bytes = reasoning_bytes
+      diagnostics.finish_reason = finish_reason
+      diagnostics.completion_tokens = completion_tokens
       debug.log(event, diagnostics)
     end
     if result.code ~= 0 then

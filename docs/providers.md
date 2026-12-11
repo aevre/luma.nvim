@@ -129,4 +129,4 @@ Use `:LumaModel` to switch models.
 - **Ollama connection failure**: confirm the server is running and the URL uses `/api/chat`.
 - **llama.cpp connection failure**: confirm the server port and full `/v1/chat/completions` URL, and check the model ID through `/v1/models`.
 
-Enable `debug = true` to log request lifecycle details. Debug output does not include keys, prompts, or generated content.
+Enable `debug = true` to log request lifecycle details, answer/reasoning byte counts, finish reason, and completion tokens. If an empty answer has `reasoning_bytes > 0` and `finish_reason=length`, generation ran out of tokens during thinking; increase `max_tokens`. Debug output does not include keys, prompts, raw response text, or generated content.

@@ -224,6 +224,54 @@ local function test_empty_response()
   assert(debug_message:find("response_last=message:table,content:string(0 bytes)", 1, true))
 end
 
+local function test_reasoning_only_debug()
+  local original_system, original_notify = vim.system, vim.notify
+  local failure, log
+  require("luma.config").setup({
+    debug = true,
+    models = { { name = "think", backend = "llama.cpp", model = "test" } },
+  })
+  rawset(vim, "notify", function(text, level)
+    if level == vim.log.levels.DEBUG and text:find("request.error", 1, true) then
+      log = text
+    end
+  end)
+  rawset(vim, "system", function(_, opts, callback)
+    opts.stdout(
+      nil,
+      'data: {"choices":[{"delta":{"reasoning_content":"private thought","content":null}}]}\n\n'
+    )
+    opts.stdout(
+      nil,
+      'data: {"choices":[{"delta":{},"finish_reason":"length"}],"usage":{"completion_tokens":42}}\n\n'
+    )
+    opts.stdout(nil, "data: [DONE]\n\n")
+    vim.schedule(function()
+      callback({ code = 0, stderr = "" })
+    end)
+    return { kill = function() end }
+  end)
+  require("luma.request").start(assert(require("luma.config").model("think")), {}, {
+    on_delta = function()
+      error("reasoning must not be an answer")
+    end,
+    on_error = function(err)
+      failure = err
+    end,
+  })
+  assert(vim.wait(100, function()
+    return failure ~= nil
+  end))
+  rawset(vim, "system", original_system)
+  rawset(vim, "notify", original_notify)
+  assert(failure == "provider returned an empty response")
+  assert(log and log:find("answer_bytes=0", 1, true))
+  assert(log:find("reasoning_bytes=15", 1, true))
+  assert(log:find("finish_reason=length", 1, true))
+  assert(log:find("completion_tokens=42", 1, true))
+  assert(not log:find("private thought", 1, true))
+end
+
 local function test_stream_response_debug_shape()
   local original_system = vim.system
   local original_notify = vim.notify
@@ -1321,6 +1369,7 @@ local function test()
   test_ollama_parser()
   test_ollama_think_option()
   test_empty_response()
+  test_reasoning_only_debug()
   test_stream_response_debug_shape()
   test_large_request_body_uses_stdin()
   test_api_key_callback()
