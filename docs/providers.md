@@ -95,7 +95,7 @@ models = {
 }
 ```
 
-llama.cpp uses the OpenAI-compatible Chat Completions endpoint for streaming and non-streaming requests. The default URL is `http://127.0.0.1:8080/v1/chat/completions`; set the full `url` if the server uses another port. Local servers usually need no API key; configure `api_key` to send a Bearer token if authentication is enabled. The `model` must match an ID returned by the server's `/v1/models` endpoint.
+llama.cpp uses the OpenAI-compatible Chat Completions endpoint for streaming and non-streaming requests. The default URL is `http://127.0.0.1:8080/v1/chat/completions`; set the full `url` if the server uses another port. Local servers usually need no API key; configure `api_key` to send a Bearer token if authentication is enabled. The `model` must match an ID returned by the server's `/v1/models` endpoint. Requests set `<|im_end|>`, `<|im_start|>`, and `<|file_separator|>` as stop sequences to prevent the model from generating subsequent chat turns. Models using other chat templates may require corresponding stop rules on the llama.cpp server.
 
 ## Multiple models
 

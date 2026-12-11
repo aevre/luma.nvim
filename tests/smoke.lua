@@ -79,6 +79,73 @@ local function test_openai_json_fallback()
   assert(not done and err == "provider rejected request")
 end
 
+local function test_reasoning_response()
+  local backend = require("luma.backend")
+  local answer, thinking = {}, {}
+  local parse = backend.openai_parser(
+    function(text)
+      answer[#answer + 1] = text
+    end,
+    nil,
+    function(text)
+      thinking[#thinking + 1] = text
+    end
+  )
+  assert(
+    not parse('data: {"choices":[{"delta":{"reasoning_content":"think","content":null}}]}\n\n')
+  )
+  assert(not parse('data: {"choices":[{"delta":{"reasoning_content":" more"}}]}\n\n'))
+  assert(not parse('data: {"choices":[{"delta":{"content":"answer"}}]}\n\n'))
+  local done = parse("data: [DONE]\n\n")
+  assert(done and table.concat(thinking) == "think more" and table.concat(answer) == "answer")
+  local model = { backend = "llama.cpp" }
+  local text, err, reasoning = backend.parse_response(
+    model,
+    '{"choices":[{"message":{"content":"answer","reasoning_content":"think"}}]}'
+  )
+  assert(text == "answer" and not err and reasoning == "think")
+  text, err, reasoning = backend.parse_response(
+    model,
+    '{"choices":[{"message":{"content":null,"reasoning_content":"unfinished"}}]}'
+  )
+  assert(text == nil and err and reasoning == "unfinished")
+end
+
+local function test_non_stream_reasoning_request()
+  local original_system = vim.system
+  local config = require("luma.config")
+  config.setup({
+    models = { { name = "think", backend = "llama.cpp", model = "test", stream = false } },
+  })
+  local answer, thinking, completed, failure = "", "", false, nil
+  rawset(vim, "system", function(_, opts, callback)
+    opts.stdout(nil, '{"choices":[{"message":{"content":"answer","reasoning_content":"thought"}}]}')
+    vim.schedule(function()
+      callback({ code = 0, stderr = "" })
+    end)
+    return { kill = function() end }
+  end)
+  require("luma.request").start(assert(config.model("think")), {}, {
+    on_delta = function(text)
+      answer = answer .. text
+    end,
+    on_reasoning = function(text)
+      thinking = thinking .. text
+    end,
+    on_error = function(err)
+      failure = err
+    end,
+    on_done = function()
+      completed = true
+    end,
+  })
+  assert(vim.wait(100, function()
+    return completed or failure ~= nil
+  end))
+  assert(completed and not failure and answer == "answer" and thinking == "thought")
+  rawset(vim, "system", original_system)
+end
+
 local function test_ollama_parser()
   local chunks = {}
   local parse = require("luma.backend").ollama_parser(function(text)
@@ -100,7 +167,10 @@ local function test_ollama_think_option()
     think = false,
   }
   local body = require("luma.backend").body(model, {}, require("luma.config").get())
-  assert(body.think == false)
+  assert(body.think == false and body.stop == nil)
+  model.backend = "openai"
+  body = require("luma.backend").body(model, {}, require("luma.config").get())
+  assert(body.stop == nil)
 end
 
 local function test_empty_response()
@@ -274,6 +344,7 @@ local function test_llama_cpp_request()
       assert(vim.tbl_contains(args, "Authorization: Bearer test-key") == not stream)
       local body = vim.json.decode(opts.stdin)
       assert(body.model == model.model and body.stream == stream)
+      assert(vim.deep_equal(body.stop, { "<|im_end|>", "<|im_start|>", "<|file_separator|>" }))
       if stream then
         opts.stdout(nil, 'data: {"choices":[{"delta":{"content":"hel')
         opts.stdout(nil, 'lo"}}]}\n\ndata: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n')
@@ -966,6 +1037,63 @@ local function test_diff_layout()
   vim.api.nvim_buf_delete(source, { force = true })
 end
 
+local function test_reasoning_session()
+  local config = require("luma.config")
+  local dir = vim.fn.tempname()
+  config.setup({
+    model = "think-test",
+    models = { { name = "think-test", backend = "llama.cpp", model = "test", stream = true } },
+    history = { path = dir },
+  })
+  local original_system = vim.system
+  local output, complete, bodies
+  bodies = {}
+  rawset(vim, "system", function(_, opts, callback)
+    bodies[#bodies + 1] = vim.json.decode(opts.stdin)
+    output, complete = opts.stdout, callback
+    return { kill = function() end }
+  end)
+  local session = require("luma.session")
+  local ui = require("luma.ui")
+  ui.open()
+  session.new()
+  session.submit("first")
+  assert(vim.wait(100, function()
+    return output ~= nil
+  end))
+  output(nil, 'data: {"choices":[{"delta":{"reasoning_content":"private thought"}}]}\n\n')
+  assert(session.reasoning == "private thought" and session.pending == "")
+  output(nil, 'data: {"choices":[{"delta":{"content":"answer"}}]}\n\n')
+  output(nil, "data: [DONE]\n\n")
+  complete({ code = 0, stderr = "" })
+  assert(vim.wait(100, function()
+    return session.status == "idle"
+  end))
+  local lines = table.concat(vim.api.nvim_buf_get_lines(ui.output.buf, 0, -1, false), "\n")
+  assert(lines:find("## Thinking\n\nprivate thought", 1, true))
+  assert(lines:find("## 󰚩 Assistant\n\nanswer", 1, true))
+  assert(session.messages[#session.messages].content == "answer")
+  local saved = require("luma.history").list({ path = dir })[1]
+  assert(saved.messages[#saved.messages].content == "answer")
+  output = nil
+  session.submit("second")
+  assert(vim.wait(100, function()
+    return output ~= nil
+  end))
+  assert(session.reasoning == "" and bodies[2].messages[#bodies[2].messages].content == "second")
+  assert(bodies[2].messages[#bodies[2].messages - 1].content == "answer")
+  assert(output)
+  output(nil, 'data: {"choices":[{"delta":{"content":"done"}}]}\n\n')
+  output(nil, "data: [DONE]\n\n")
+  complete({ code = 0, stderr = "" })
+  assert(vim.wait(100, function()
+    return session.status == "idle"
+  end))
+  ui.destroy()
+  rawset(vim, "system", original_system)
+  vim.fn.delete(dir, "rf")
+end
+
 local function test_async_session()
   local config = require("luma.config")
   local dir = vim.fn.tempname()
@@ -1187,6 +1315,8 @@ local function test()
   test_config()
   test_openai_parser()
   test_openai_json_fallback()
+  test_reasoning_response()
+  test_non_stream_reasoning_request()
   test_llama_cpp_request()
   test_ollama_parser()
   test_ollama_think_option()
@@ -1204,6 +1334,7 @@ local function test()
   test_async_history_selection()
   test_diff_layout()
   test_window_lifecycle()
+  test_reasoning_session()
   test_async_session()
 end
 

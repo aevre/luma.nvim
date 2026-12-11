@@ -2,6 +2,7 @@ local backend = require("luma.backend")
 
 ---@class luma.RequestCallbacks
 ---@field on_delta luma.DeltaCallback
+---@field on_reasoning? luma.DeltaCallback
 ---@field on_error? fun(error: string)
 ---@field on_done? fun()
 
@@ -44,11 +45,11 @@ end
 ---@param model luma.ModelConfig
 ---@param on_delta luma.DeltaCallback
 ---@return luma.StreamParser
-local function parser_for(model, on_delta, on_response)
+local function parser_for(model, on_delta, on_response, on_reasoning)
   if model.backend == "ollama" then
     return backend.ollama_parser(on_delta, on_response)
   end
-  return backend.openai_parser(on_delta, on_response)
+  return backend.openai_parser(on_delta, on_response, on_reasoning)
 end
 
 ---Start curl and marshal all completion callbacks onto Neovim's main loop.
@@ -143,7 +144,19 @@ function M.start(model, messages, opts)
           else
             opts.on_delta(text)
           end
-        end, observe_response)
+        end, observe_response, opts.on_reasoning and function(text)
+          if not done then
+            if vim.in_fast_event() then
+              vim.schedule(function()
+                if not done then
+                  opts.on_reasoning(text)
+                end
+              end)
+            else
+              opts.on_reasoning(text)
+            end
+          end
+        end)
       or nil
 
     ---@type vim.SystemCompleted
@@ -206,7 +219,10 @@ function M.start(model, messages, opts)
       error(parse_error, 0)
     end
     if not stream then
-      local text, err = backend.parse_response(model, stdout, observe_response)
+      local text, err, reasoning = backend.parse_response(model, stdout, observe_response)
+      if reasoning and opts.on_reasoning then
+        opts.on_reasoning(reasoning)
+      end
       if not text then
         diagnostics.error = err
         log_result("request.error")

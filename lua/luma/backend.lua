@@ -9,6 +9,7 @@
 ---@field max_tokens? integer
 ---@field options? { num_predict: integer }
 ---@field think? boolean
+---@field stop? string[]
 
 local M = {}
 
@@ -58,7 +59,7 @@ end
 ---@param on_delta luma.DeltaCallback
 ---@return boolean? done
 ---@return string? error
-local function emit_openai(payload, on_delta, on_response)
+local function emit_openai(payload, on_delta, on_response, on_reasoning)
   if payload == "[DONE]" then
     return true
   end
@@ -74,7 +75,14 @@ local function emit_openai(payload, on_delta, on_response)
   end
   local choice = data.choices and data.choices[1]
   local delta = choice and choice.delta or {}
-  local text = delta.content or delta.reasoning_content
+  if
+    on_reasoning
+    and type(delta.reasoning_content) == "string"
+    and delta.reasoning_content ~= ""
+  then
+    on_reasoning(delta.reasoning_content)
+  end
+  local text = delta.content
   if type(text) == "string" and text ~= "" then
     on_delta(text)
   end
@@ -85,7 +93,7 @@ end
 ---@param on_delta luma.DeltaCallback
 ---@return boolean? done
 ---@return string? error
-local function emit_openai_response(payload, on_delta, on_response)
+local function emit_openai_response(payload, on_delta, on_response, on_reasoning)
   local ok, data = pcall(vim.json.decode, payload)
   if not ok then
     return nil, "OpenAI stream response was neither SSE nor valid JSON: " .. tostring(data)
@@ -100,8 +108,15 @@ local function emit_openai_response(payload, on_delta, on_response)
   end
   local choice = data.choices and data.choices[1]
   local message = choice and choice.message or {}
-  local text = message.content or message.reasoning_content
-  if not text or text == "" then
+  if
+    on_reasoning
+    and type(message.reasoning_content) == "string"
+    and message.reasoning_content ~= ""
+  then
+    on_reasoning(message.reasoning_content)
+  end
+  local text = message.content
+  if type(text) ~= "string" or text == "" then
     return nil, "OpenAI response did not contain choices[1].message.content"
   end
   on_delta(text)
@@ -111,8 +126,9 @@ end
 ---Parse server-sent events, emitting one event only after its blank-line terminator.
 ---@param on_delta luma.DeltaCallback
 ---@param on_response? fun(data: table)
+---@param on_reasoning? luma.DeltaCallback
 ---@return luma.StreamParser
-function M.openai_parser(on_delta, on_response)
+function M.openai_parser(on_delta, on_response, on_reasoning)
   local state = {
     buffer = "",
     event = {},
@@ -126,7 +142,7 @@ function M.openai_parser(on_delta, on_response)
     end
     local payload = table.concat(state.event, "\n")
     state.event = {}
-    return emit_openai(payload, on_delta, on_response)
+    return emit_openai(payload, on_delta, on_response, on_reasoning)
   end
 
   return function(chunk, eof)
@@ -169,7 +185,7 @@ function M.openai_parser(on_delta, on_response)
       end
       local payload = vim.trim(state.fallback)
       if payload ~= "" then
-        return emit_openai_response(payload, on_delta, on_response)
+        return emit_openai_response(payload, on_delta, on_response, on_reasoning)
       end
       return false
     end
@@ -243,6 +259,9 @@ function M.body(model, messages, cfg)
   if cfg.max_tokens ~= nil then
     body.max_tokens = cfg.max_tokens
   end
+  if model.backend == "llama.cpp" then
+    body.stop = { "<|im_end|>", "<|im_start|>", "<|file_separator|>" }
+  end
   if model.backend == "ollama" then
     if cfg.max_tokens ~= nil then
       body.max_tokens = nil
@@ -260,6 +279,7 @@ end
 ---@param on_response? fun(data: table)
 ---@return string? content
 ---@return string? error
+---@return string? reasoning
 function M.parse_response(model, text, on_response)
   local ok, data = pcall(vim.json.decode, text)
   if not ok then
@@ -278,8 +298,13 @@ function M.parse_response(model, text, on_response)
       "Ollama response did not contain message.content"
   end
   local choice = data.choices and data.choices[1]
-  return choice and choice.message and choice.message.content or nil,
-    "OpenAI response did not contain choices[1].message.content"
+  local message = choice and choice.message or {}
+  if type(message.content) ~= "string" then
+    return nil,
+      "OpenAI response did not contain choices[1].message.content",
+      message.reasoning_content
+  end
+  return message.content, nil, message.reasoning_content
 end
 
 return M

@@ -95,7 +95,7 @@ models = {
 }
 ```
 
-llama.cpp 使用 OpenAI 兼容的 Chat Completions 接口，支持流式和非流式请求。默认地址是 `http://127.0.0.1:8080/v1/chat/completions`；如果服务运行在其他端口，设置完整 `url`。本地服务通常无需 API Key；若服务启用了认证，可配置 `api_key` 发送 Bearer token。`model` 必须与服务的 `/v1/models` 返回的模型 ID 一致。
+llama.cpp 使用 OpenAI 兼容的 Chat Completions 接口，支持流式和非流式请求。默认地址是 `http://127.0.0.1:8080/v1/chat/completions`；如果服务运行在其他端口，设置完整 `url`。本地服务通常无需 API Key；若服务启用了认证，可配置 `api_key` 发送 Bearer token。`model` 必须与服务的 `/v1/models` 返回的模型 ID 一致。请求会设置 `<|im_end|>`、`<|im_start|>` 和 `<|file_separator|>` 为停止标记，避免模型继续生成后续对话轮次；其他聊天模板若使用不同分隔符，需在 llama.cpp 服务端配置对应停止规则。
 
 ## 多模型
 
