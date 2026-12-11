@@ -60,6 +60,7 @@ It may also be a list when every item has a `name` field.
 | `api_key` | Environment variable name, literal key, or function returning a key. |
 | `headers` | Extra curl headers.                                                  |
 | `stream`  | Per-model streaming override.                                        |
+| `think`   | Ollama thinking option; llama.cpp maps it to `chat_template_kwargs.enable_thinking`. Omit to keep the server default. |
 | `timeout` | Per-model timeout override.                                          |
 
 See [Providers and API keys](providers.md) for examples.

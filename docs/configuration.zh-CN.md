@@ -60,6 +60,7 @@ models = {
 | `api_key` | 环境变量名、密钥字符串，或返回密钥的函数。  |
 | `headers` | 额外的 curl header。                        |
 | `stream`  | 覆盖该模型的流式设置。                      |
+| `think`   | Ollama 的思考选项；llama.cpp 映射为 `chat_template_kwargs.enable_thinking`，未设置时不覆盖服务默认值。 |
 | `timeout` | 覆盖该模型的超时设置。                      |
 
 示例见[模型平台和 API Key](providers.zh-CN.md)。

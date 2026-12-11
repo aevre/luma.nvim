@@ -9,6 +9,7 @@
 ---@field max_tokens? integer
 ---@field options? { num_predict: integer }
 ---@field think? boolean
+---@field chat_template_kwargs? { enable_thinking: boolean }
 ---@field stop? string[]
 
 local M = {}
@@ -261,6 +262,9 @@ function M.body(model, messages, cfg)
   end
   if model.backend == "llama.cpp" then
     body.stop = { "<|im_end|>", "<|im_start|>", "<|file_separator|>" }
+    if model.think ~= nil then
+      body.chat_template_kwargs = { enable_thinking = model.think }
+    end
   end
   if model.backend == "ollama" then
     if cfg.max_tokens ~= nil then

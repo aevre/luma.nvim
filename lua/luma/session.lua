@@ -9,6 +9,7 @@
 ---@field source_buf? integer
 ---@field pending string
 ---@field reasoning string
+---@field think_overrides table<string, boolean>
 ---@field error? string
 
 ---@class luma.Session: luma.SessionState
@@ -21,6 +22,7 @@ local M = {
   source_buf = nil,
   pending = "",
   reasoning = "",
+  think_overrides = {},
   error = nil,
 }
 
@@ -31,15 +33,35 @@ end
 
 local function title()
   local suffix = M.status == "requesting" and " …" or ""
+  local model = M.model and require("luma.models").get(M.model)
+  if model and (model.backend == "ollama" or model.backend == "llama.cpp") then
+    local think = M.think_overrides[M.model]
+    if think == nil then
+      think = model.think
+    end
+    suffix = suffix
+      .. (think == nil and " · think default" or (think and " · think on" or " · think off"))
+  end
   return (" Luma · %s%s "):format(M.model or "?", suffix)
 end
 
 local headings = {
-  user = "##  You",
-  assistant = "## 󰚩 Assistant",
-  thinking = "## Thinking",
-  error = "##  Error",
+  user = " You",
+  assistant = "󰚩 Assistant",
+  thinking = "󰔟 Thinking",
+  error = " Error",
 }
+
+local function append_thinking(lines, trailing_blank)
+  lines[#lines + 1] = headings.thinking
+  lines[#lines + 1] = ""
+  for _, line in ipairs(vim.split(M.reasoning, "\n", { plain = true })) do
+    lines[#lines + 1] = "> " .. line
+  end
+  if trailing_blank then
+    lines[#lines + 1] = ""
+  end
+end
 
 local function render()
   local lines = {}
@@ -51,10 +73,7 @@ local function render()
         and i == #M.messages
         and message.role == "assistant"
       then
-        lines[#lines + 1] = headings.thinking
-        lines[#lines + 1] = ""
-        vim.list_extend(lines, vim.split(M.reasoning, "\n", { plain = true }))
-        lines[#lines + 1] = ""
+        append_thinking(lines, true)
       end
       local heading = headings[message.role] or ("## " .. message.role)
       lines[#lines + 1] = heading
@@ -65,10 +84,7 @@ local function render()
   end
   if M.status == "requesting" then
     if M.reasoning ~= "" then
-      lines[#lines + 1] = headings.thinking
-      lines[#lines + 1] = ""
-      vim.list_extend(lines, vim.split(M.reasoning, "\n", { plain = true }))
-      lines[#lines + 1] = ""
+      append_thinking(lines, M.pending ~= "")
     end
     if M.reasoning == "" or M.pending ~= "" then
       lines[#lines + 1] = headings.assistant
@@ -77,17 +93,14 @@ local function render()
     end
   elseif M.error then
     if M.reasoning ~= "" then
-      lines[#lines + 1] = headings.thinking
-      lines[#lines + 1] = ""
-      vim.list_extend(lines, vim.split(M.reasoning, "\n", { plain = true }))
-      lines[#lines + 1] = ""
+      append_thinking(lines, true)
     end
     lines[#lines + 1] = headings.error
     lines[#lines + 1] = ""
     lines[#lines + 1] = M.error
   end
   if #lines == 0 then
-    lines = { "# Luma", "", "Type a prompt below. Use /buffer or /file path to add context." }
+    lines = { "Luma", "", "Type a prompt below. Use /buffer or /file path to add context." }
   end
   require("luma.ui").render(lines, title(), M.status == "requesting")
 end
@@ -106,6 +119,7 @@ function M.new()
   M.cancel()
   M.id = nil
   M.model = cfg().model
+  M.think_overrides = {}
   M.messages = base_messages()
   M.status = "idle"
   M.pending = ""
@@ -122,6 +136,7 @@ function M.restore(saved)
   M.cancel()
   M.id = saved.id
   M.model = saved.model or cfg().model
+  M.think_overrides = {}
   M.messages = vim.deepcopy(saved.messages or base_messages())
   M.status = "idle"
   M.pending = ""
@@ -172,10 +187,15 @@ local function start_request(text)
     if text then
       local content = require("luma.web").inject(text)
       M.messages[#M.messages + 1] = { role = "user", content = content }
+      render()
     end
     local model = require("luma.models").get(M.model)
     if not model then
       error("unknown model " .. tostring(M.model), 0)
+    end
+    local override = M.think_overrides[M.model]
+    if override ~= nil then
+      model = vim.tbl_extend("force", {}, model, { think = override })
     end
     vim.async.await(require("luma.request").start(model, vim.deepcopy(M.messages), {
       on_delta = function(delta)
@@ -188,12 +208,12 @@ local function start_request(text)
         end
       end,
       on_reasoning = function(delta)
-        local first = M.reasoning == ""
-        M.reasoning = M.reasoning .. delta
-        if first or M.pending ~= "" then
+        local previous = M.reasoning
+        M.reasoning = previous .. delta
+        if previous == "" or M.pending ~= "" then
           render()
         else
-          require("luma.ui").render_stream(delta, title())
+          require("luma.ui").render_stream(delta:gsub("\n", "\n> "), title())
         end
       end,
     }))
@@ -252,6 +272,28 @@ function M.resend()
   if M.messages[#M.messages] and M.messages[#M.messages].role == "user" then
     start_request()
   end
+end
+
+function M.toggle_think()
+  if M.status == "requesting" then
+    vim.notify("luma: wait for the current request to finish", vim.log.levels.WARN)
+    return
+  end
+  local model = M.model and require("luma.models").get(M.model)
+  if not model or (model.backend ~= "ollama" and model.backend ~= "llama.cpp") then
+    vim.notify("luma: thinking is not supported by this backend", vim.log.levels.WARN)
+    return
+  end
+  local current = M.think_overrides[M.model]
+  if current == nil then
+    current = model.think
+  end
+  M.think_overrides[M.model] = current ~= true
+  render()
+  vim.notify(
+    "luma: thinking " .. (M.think_overrides[M.model] and "on" or "off"),
+    vim.log.levels.INFO
+  )
 end
 
 ---@param name string

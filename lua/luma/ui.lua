@@ -39,10 +39,10 @@ local stream_active = false
 local completion_items = {} ---@type string[]|luma.CompletionItem[]
 local highlight_namespace = vim.api.nvim_create_namespace("luma")
 local heading_highlights = {
-  ["##  You"] = "LumaUser",
-  ["## 󰚩 Assistant"] = "LumaAssistant",
-  ["## Thinking"] = "LumaAssistant",
-  ["##  Error"] = "LumaError",
+  [" You"] = "LumaUser",
+  ["󰚩 Assistant"] = "LumaAssistant",
+  ["󰔟 Thinking"] = "LumaAssistant",
+  [" Error"] = "LumaError",
 }
 local window_highlight = table.concat({
   "Normal:LumaNormal",
@@ -161,6 +161,9 @@ local function actions()
     resend = function()
       luma.resend()
     end,
+    think = function()
+      require("luma.session").toggle_think()
+    end,
     help = function(self)
       toggle_help(self)
     end,
@@ -190,6 +193,7 @@ local function keys(input)
     o = { "output", mode = "n", desc = "Chat" },
     m = { "models", mode = "n", desc = "Models" },
     h = { "history", mode = "n", desc = "History" },
+    t = { "think", mode = "n", desc = "Toggle thinking" },
     [cfg.close] = { "close", mode = { "n", "i" }, desc = "Close chat" },
     [cfg.cancel] = { "cancel", mode = { "n", "i" }, desc = "Cancel request" },
     [cfg.new] = { "new", mode = { "n", "i" }, desc = "New chat" },
@@ -228,7 +232,7 @@ local function common(title, input)
     keys = keys(input),
     actions = actions(),
     on_close = close_group_on_external_close,
-    footer_keys = input and { "?", "o", "m", "h" } or nil,
+    footer_keys = input and { "?", "o", "m", "h", "t" } or nil,
   }
 end
 

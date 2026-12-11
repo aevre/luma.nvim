@@ -21,11 +21,11 @@ The floating UI contains four windows:
 - **Models** switches the active model.
 - **History** restores or deletes saved chats.
 
-Use `i`, `o`, `m`, and `h` to move between them. Press `<CR>` to select an item, `<Esc>` to return to Prompt, `?` for key help, and `q` to close the group.
+Use `i`, `o`, `m`, and `h` to move between them. Press `<CR>` to select an item, `<Esc>` to return to Prompt, `?` for key help, and `q` to close the group. Press `t` in normal mode in Chat or Prompt to toggle thinking for the current Ollama / llama.cpp model; the title shows `think on/off/default`. This affects only subsequent main Chat requests, not the model configuration. Starting or restoring a session clears the toggle; it cannot be changed during a request.
 
 Prompt starts in Insert mode when `ui.start_insert` is enabled. Streaming follows the output only while the cursor is already at the bottom, so manual scrolling is not interrupted.
 
-Models that provide `reasoning_content` show a separate Thinking section in Chat; the final reply appears under Assistant. Thinking is visible only in the current session and is not saved to history, sent in later turns, or used as a tool result. Restoring history shows only the final reply. If generation runs out of tokens during thinking before producing an answer, increase `max_tokens`.
+Chat labels use icons and plain text; user input and reply bodies still render as Markdown. Models that provide `reasoning_content` show thinking as a Markdown blockquote in Chat; the final reply appears under Assistant. Thinking is visible only in the current session and is not saved to history, sent in later turns, or used as a tool result. Restoring history shows only the final reply. If generation runs out of tokens during thinking before producing an answer, increase `max_tokens`.
 
 ## Context
 

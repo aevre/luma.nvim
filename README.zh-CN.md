@@ -66,7 +66,7 @@ export OPENROUTER_API_KEY="..."
 :LumaCancel
 ```
 
-主界面包含 Chat、Prompt、Models 和 History 四个窗口。支持推理字段的模型会在 Chat 中将思考与最终回答分开展示。在 Prompt 中使用 `/buffer`、`/file path` 或 `@web_search query` 可以加入额外上下文。
+主界面包含 Chat、Prompt、Models 和 History 四个窗口。Chat 使用图标文字标识身份，正文按 Markdown 显示；支持推理字段的模型会将思考显示为引用，与最终回答分开。在 Prompt 中使用 `/buffer`、`/file path` 或 `@web_search query` 可以加入额外上下文。
 
 Luma 默认不注册具体工具。可以在同一个 `opts` 表中加入工具：
 

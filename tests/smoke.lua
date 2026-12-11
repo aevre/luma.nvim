@@ -167,10 +167,20 @@ local function test_ollama_think_option()
     think = false,
   }
   local body = require("luma.backend").body(model, {}, require("luma.config").get())
-  assert(body.think == false and body.stop == nil)
+  assert(body.think == false and body.stop == nil and body.chat_template_kwargs == nil)
   model.backend = "openai"
   body = require("luma.backend").body(model, {}, require("luma.config").get())
-  assert(body.stop == nil)
+  assert(body.stop == nil and body.chat_template_kwargs == nil)
+  model.backend = "llama.cpp"
+  model.think = nil
+  body = require("luma.backend").body(model, {}, require("luma.config").get())
+  assert(body.chat_template_kwargs == nil)
+  model.think = false
+  body = require("luma.backend").body(model, {}, require("luma.config").get())
+  assert(body.chat_template_kwargs.enable_thinking == false and body.think == nil)
+  model.think = true
+  body = require("luma.backend").body(model, {}, require("luma.config").get())
+  assert(body.chat_template_kwargs.enable_thinking == true)
 end
 
 local function test_empty_response()
@@ -393,6 +403,7 @@ local function test_llama_cpp_request()
       local body = vim.json.decode(opts.stdin)
       assert(body.model == model.model and body.stream == stream)
       assert(vim.deep_equal(body.stop, { "<|im_end|>", "<|im_start|>", "<|file_separator|>" }))
+      assert(body.chat_template_kwargs == nil)
       if stream then
         opts.stdout(nil, 'data: {"choices":[{"delta":{"content":"hel')
         opts.stdout(nil, 'lo"}}]}\n\ndata: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n')
@@ -1109,8 +1120,14 @@ local function test_reasoning_session()
   assert(vim.wait(100, function()
     return output ~= nil
   end))
-  output(nil, 'data: {"choices":[{"delta":{"reasoning_content":"private thought"}}]}\n\n')
-  assert(session.reasoning == "private thought" and session.pending == "")
+  local initial = table.concat(vim.api.nvim_buf_get_lines(ui.output.buf, 0, -1, false), "\n")
+  assert(initial:find(" You\n\nfirst\n\n󰚩 Assistant", 1, true))
+  output(nil, 'data: {"choices":[{"delta":{"reasoning_content":"private"}}]}\n\n')
+  output(nil, 'data: {"choices":[{"delta":{"reasoning_content":" thought\\nsecond"}}]}\n\n')
+  output(nil, 'data: {"choices":[{"delta":{"reasoning_content":" line"}}]}\n\n')
+  assert(session.reasoning == "private thought\nsecond line" and session.pending == "")
+  local thinking = table.concat(vim.api.nvim_buf_get_lines(ui.output.buf, 0, -1, false), "\n")
+  assert(thinking:find("󰔟 Thinking\n\n> private thought\n> second line", 1, true), thinking)
   output(nil, 'data: {"choices":[{"delta":{"content":"answer"}}]}\n\n')
   output(nil, "data: [DONE]\n\n")
   complete({ code = 0, stderr = "" })
@@ -1118,8 +1135,8 @@ local function test_reasoning_session()
     return session.status == "idle"
   end))
   local lines = table.concat(vim.api.nvim_buf_get_lines(ui.output.buf, 0, -1, false), "\n")
-  assert(lines:find("## Thinking\n\nprivate thought", 1, true))
-  assert(lines:find("## 󰚩 Assistant\n\nanswer", 1, true))
+  assert(lines:find("󰔟 Thinking\n\n> private thought\n> second line", 1, true))
+  assert(lines:find("󰚩 Assistant\n\nanswer", 1, true))
   assert(session.messages[#session.messages].content == "answer")
   local saved = require("luma.history").list({ path = dir })[1]
   assert(saved.messages[#saved.messages].content == "answer")
@@ -1131,14 +1148,94 @@ local function test_reasoning_session()
   assert(session.reasoning == "" and bodies[2].messages[#bodies[2].messages].content == "second")
   assert(bodies[2].messages[#bodies[2].messages - 1].content == "answer")
   assert(output)
-  output(nil, 'data: {"choices":[{"delta":{"content":"done"}}]}\n\n')
+  local long_answer = string.rep("done\n", 400)
+  output(
+    nil,
+    "data: " .. vim.json.encode({ choices = { { delta = { content = long_answer } } } }) .. "\n\n"
+  )
+  local streaming = table.concat(vim.api.nvim_buf_get_lines(ui.output.buf, 0, -1, false), "\n")
+  assert(streaming:find(" You\n\nsecond\n\n󰚩 Assistant\n\n" .. long_answer, 1, true))
   output(nil, "data: [DONE]\n\n")
   complete({ code = 0, stderr = "" })
   assert(vim.wait(100, function()
     return session.status == "idle"
   end))
+  assert(session.messages[#session.messages].content == long_answer)
+  local finished = table.concat(vim.api.nvim_buf_get_lines(ui.output.buf, 0, -1, false), "\n")
+  assert(finished:find(" You\n\nsecond\n\n󰚩 Assistant\n\n" .. long_answer, 1, true))
   ui.destroy()
   rawset(vim, "system", original_system)
+  vim.fn.delete(dir, "rf")
+end
+
+local function test_chat_think_toggle()
+  local config = require("luma.config")
+  local dir = vim.fn.tempname()
+  config.setup({
+    history = { path = dir },
+    model = "local",
+    models = {
+      { name = "local", backend = "llama.cpp", model = "test", think = false },
+      { name = "other", backend = "ollama", model = "test", think = true },
+      { name = "cloud", backend = "openai", model = "test" },
+    },
+  })
+  local original_system, original_notify = vim.system, vim.notify
+  local bodies, output, complete = {}, nil, nil
+  rawset(vim, "notify", function() end)
+  rawset(vim, "system", function(_, opts, callback)
+    bodies[#bodies + 1] = vim.json.decode(opts.stdin)
+    output, complete = opts.stdout, callback
+    return { kill = function() end }
+  end)
+  local session = require("luma.session")
+  local ui = require("luma.ui")
+  ui.open()
+  session.new()
+  assert(ui.output.opts.title:find("think off", 1, true))
+  session.toggle_think()
+  assert(ui.output.opts.title:find("think on", 1, true))
+  assert(config.model("local").think == false)
+  session.submit("first")
+  assert(vim.wait(100, function()
+    return output ~= nil
+  end))
+  assert(bodies[1].chat_template_kwargs.enable_thinking == true)
+  session.toggle_think()
+  assert(session.think_overrides["local"] == true)
+  assert(output and complete)
+  output(nil, 'data: {"choices":[{"delta":{"content":"ok"}}]}\n\n')
+  output(nil, "data: [DONE]\n\n")
+  complete({ code = 0, stderr = "" })
+  assert(vim.wait(100, function()
+    return session.status == "idle"
+  end))
+  session.toggle_think()
+  session.submit("second")
+  assert(vim.wait(100, function()
+    return #bodies == 2
+  end))
+  assert(bodies[2].chat_template_kwargs.enable_thinking == false)
+  session.cancel()
+  session.set_model("other")
+  assert(ui.output.opts.title:find("think on", 1, true))
+  session.toggle_think()
+  session.submit("third")
+  assert(vim.wait(100, function()
+    return #bodies == 3
+  end))
+  assert(bodies[3].think == false and bodies[3].chat_template_kwargs == nil)
+  session.cancel()
+  session.set_model("local")
+  assert(ui.output.opts.title:find("think off", 1, true))
+  session.set_model("cloud")
+  session.toggle_think()
+  assert(session.think_overrides.cloud == nil)
+  session.new()
+  assert(session.think_overrides["local"] == nil and session.think_overrides.other == nil)
+  ui.destroy()
+  rawset(vim, "system", original_system)
+  rawset(vim, "notify", original_notify)
   vim.fn.delete(dir, "rf")
 end
 
@@ -1249,6 +1346,7 @@ local function test_window_lifecycle()
   assert(not vim.wo[source_win].cursorline)
   assert(ui.valid() and ui.output:valid() and ui.input:valid())
   assert(ui.models:valid() and ui.history:valid())
+  assert(vim.fn.maparg("t", "n", false, true).desc == "Toggle thinking")
   for _, window in ipairs({ ui.output, ui.input, ui.models, ui.history }) do
     assert(vim.wo[window.win].winhighlight:find("EndOfBuffer:LumaNormal", 1, true))
   end
@@ -1329,7 +1427,7 @@ local function test_window_lifecycle()
   assert(ui.input_text() == "translate this\n多行\n")
   ui.clear_input()
   assert(ui.input_text() == "")
-  ui.render({ "##  You", "", "hello", "", "## 󰚩 Assistant", "", "" }, " Test… ", true)
+  ui.render({ " You", "", "# hello", "", "󰚩 Assistant", "", "" }, " Test… ", true)
   local highlights =
     vim.api.nvim_buf_get_extmarks(ui.output.buf, vim.api.nvim_get_namespaces().luma, 0, -1, {
       details = true,
@@ -1339,7 +1437,7 @@ local function test_window_lifecycle()
   assert(highlights[2][4].hl_group == "LumaAssistant")
   ui.render_stream("one", " Test… ")
   ui.render_stream("\ntwo", " Test… ")
-  assert(ui.output:text() == "##  You\n\nhello\n\n## 󰚩 Assistant\n\none\ntwo")
+  assert(ui.output:text() == " You\n\n# hello\n\n󰚩 Assistant\n\none\ntwo")
   for _ = 1, 1000 do
     ui.render_stream("x", " Test… ")
   end
@@ -1384,6 +1482,7 @@ local function test()
   test_diff_layout()
   test_window_lifecycle()
   test_reasoning_session()
+  test_chat_think_toggle()
   test_async_session()
 end
 
