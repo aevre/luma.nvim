@@ -75,7 +75,7 @@ local function emit_openai(payload, on_delta, on_response)
   local choice = data.choices and data.choices[1]
   local delta = choice and choice.delta or {}
   local text = delta.content or delta.reasoning_content
-  if text and text ~= "" then
+  if type(text) == "string" and text ~= "" then
     on_delta(text)
   end
   return false

@@ -54,7 +54,7 @@ models = {
 | 字段      | 作用                                        |
 | --------- | ------------------------------------------- |
 | `name`    | 仅列表形式需要。                            |
-| `backend` | `"openai"` 或 `"ollama"`，默认 `"openai"`。 |
+| `backend` | `"openai"`、`"ollama"` 或 `"llama.cpp"`，默认 `"openai"`。 |
 | `model`   | 发送给 provider 的模型标识。                |
 | `url`     | Chat 接口地址。                             |
 | `api_key` | 环境变量名、密钥字符串，或返回密钥的函数。  |
