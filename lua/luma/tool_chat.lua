@@ -71,16 +71,18 @@ end
 
 ---@param chat luma.ToolChat
 local function select_model(chat)
-  vim.ui.select(require("luma.models").names(), {
-    prompt = (chat.spec.title or chat.name) .. " model: ",
-  }, function(name)
-    if name then
-      chat.model = name
-      render(chat, chat.user, chat.assistant)
-      chat.input:focus()
-      vim.cmd("startinsert")
+  require("luma.models").select(
+    chat.model,
+    (chat.spec.title or chat.name) .. " model: ",
+    function(name)
+      if not chat.closing then
+        chat.model = name
+        render(chat, chat.user, chat.assistant)
+        chat.input:focus()
+        vim.cmd("startinsert")
+      end
     end
-  end)
+  )
 end
 
 ---@param chat luma.ToolChat

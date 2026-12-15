@@ -936,6 +936,28 @@ local function test_tool_chat()
   local chat = tool_chat.open("translate", spec)
   assert(chat.model == "only")
   assert(chat.input:valid() and chat.output:valid())
+
+  local original_select = vim.ui.select
+  local luma = require("luma")
+  local session = require("luma.session")
+  luma.model("alternate")
+  rawset(vim.ui, "select", function(items, opts, on_choice)
+    assert(vim.deep_equal(items, { "alternate", "only" }))
+    assert(opts.format_item(items[1]) == "alternate (current)")
+    on_choice(nil, nil)
+  end)
+  luma.model()
+  assert(session.current_model() == "alternate")
+  rawset(vim.ui, "select", function(items, opts, on_choice)
+    assert(vim.deep_equal(items, { "only", "alternate" }))
+    assert(opts.format_item(items[1]) == "only (current)")
+    on_choice(items[2], 2)
+  end)
+  chat.input.opts.actions.model(chat.input)
+  assert(chat.model == "alternate" and session.current_model() == "alternate")
+  chat.model = "only"
+  vim.cmd("stopinsert")
+  rawset(vim.ui, "select", original_select)
   for _, window in ipairs({ chat.output, chat.input }) do
     assert(vim.wo[window.win].winhighlight:find("EndOfBuffer:LumaNormal", 1, true))
   end

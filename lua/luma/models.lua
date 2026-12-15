@@ -20,4 +20,28 @@ function M.names()
   return names
 end
 
+---@param current? string
+---@param prompt string
+---@param on_choice fun(name: string)
+function M.select(current, prompt, on_choice)
+  local names = M.names()
+  -- vim.ui.select has no portable preselection option.
+  for i, name in ipairs(names) do
+    if name == current then
+      table.insert(names, 1, table.remove(names, i))
+      break
+    end
+  end
+  vim.ui.select(names, {
+    prompt = prompt,
+    format_item = function(name)
+      return name == current and (name .. " (current)") or name
+    end,
+  }, function(name)
+    if name and name ~= current then
+      on_choice(name)
+    end
+  end)
+end
+
 return M

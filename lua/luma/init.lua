@@ -216,11 +216,9 @@ function M.model(name)
     require("luma.session").set_model(name)
     return
   end
-  vim.ui.select(require("luma.models").names(), { prompt = "Luma model: " }, function(selected)
-    if selected then
-      require("luma.session").set_model(selected)
-    end
-  end)
+  local session = require("luma.session")
+  local current = session.current_model() or require("luma.config").get().model
+  require("luma.models").select(current, "Luma model: ", session.set_model)
 end
 
 ---@param name string
