@@ -68,6 +68,8 @@ export OPENROUTER_API_KEY="..."
 
 The main UI contains Chat, Prompt, Models, and History windows. Chat uses icon-and-text labels with Markdown message bodies; models with a reasoning field show thinking as a blockquote, separate from the final answer. Add `/buffer`, `/file path`, or `@web_search query` to a prompt to include extra context.
 
+History deletion uses `vim.ui.select()` by default. Set `opts.ui.confirm = "confirm"` to use Neovim's native confirmation dialog.
+
 Luma does not register concrete tools by default. Add tools to the same `opts` table:
 
 ```lua

@@ -90,10 +90,13 @@ ui = {
   input_height = 0.18,
   border = "rounded",
   start_insert = true,
+  confirm = "select",
 }
 ```
 
 `position` accepts `float`, `left`, `right`, `top`, or `bottom`. Fractional width and height values are relative to the editor.
+
+`confirm` controls interactive history deletion. Use `"select"` (the default) for `vim.ui.select()` or `"confirm"` for Neovim's native `vim.fn.confirm()` dialog. Both put Cancel first. History and action pickers use `vim.ui.select()` in either mode.
 
 ## Keys
 

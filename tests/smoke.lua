@@ -1047,6 +1047,23 @@ local function test_async_history_selection()
   tool_chat.close("translate")
   choose("Delete")
   assert(deleted == 2 and callback == nil)
+
+  local ui_config = require("luma.config").get().ui
+  local original_mode = ui_config.confirm
+  local original_confirm = rawget(vim.fn, "confirm")
+  ui_config.confirm = "confirm"
+  for result = 0, 2 do
+    rawset(vim.fn, "confirm", function(_, choices, default)
+      assert(choices == "&Cancel\n&Delete" and default == 1)
+      return result
+    end)
+    luma.history({ scope = "tool", tool = "translate" })
+    choose(item)
+    choose("Delete")
+    assert(deleted == (result == 2 and 3 or 2) and callback == nil)
+  end
+  ui_config.confirm = original_mode
+  rawset(vim.fn, "confirm", original_confirm)
   rawset(vim.ui, "select", original_select)
   rawset(history, "list", original_list)
   rawset(history, "delete", original_delete)

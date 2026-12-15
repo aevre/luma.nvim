@@ -131,13 +131,7 @@ local function select_history(opts)
   if action == "Open" then
     show_tool_history(item, opts.tool)
   elseif action == "Delete" then
-    local choice = vim.async.await(
-      3,
-      vim.ui.select,
-      { "Cancel", "Delete" },
-      { prompt = "Delete this history entry? " }
-    )
-    if choice == "Delete" then
+    if vim.async.await(1, require("luma.ui").confirm_delete) then
       local ok, err = M.history_delete(item.id, opts)
       if not ok then
         vim.notify("luma: " .. err, vim.log.levels.ERROR)

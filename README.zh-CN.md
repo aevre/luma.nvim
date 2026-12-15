@@ -68,6 +68,8 @@ export OPENROUTER_API_KEY="..."
 
 主界面包含 Chat、Prompt、Models 和 History 四个窗口。Chat 使用图标文字标识身份，正文按 Markdown 显示；支持推理字段的模型会将思考显示为引用，与最终回答分开。在 Prompt 中使用 `/buffer`、`/file path` 或 `@web_search query` 可以加入额外上下文。
 
+删除历史记录默认使用 `vim.ui.select()` 确认。将 `opts.ui.confirm` 设为 `"confirm"` 可使用 Neovim 原生确认对话框。
+
 Luma 默认不注册具体工具。可以在同一个 `opts` 表中加入工具：
 
 ```lua

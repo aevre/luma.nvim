@@ -32,7 +32,7 @@
 
 Provider 请求返回带 `kill()` 的 `vim.async.Task`，供现有调用方使用。主 Chat task 持有 Web 搜索及其 Provider 子 task；取消父 task 会关闭当前操作。`ctx.generate()` 返回的公开 handle 仍同时提供 `cancel()` 和 `kill()`。
 
-历史浏览和工具历史删除在 task 内等待 `vim.ui.select()`，使记录选择、操作选择和删除确认顺序执行。取消任一步选择即退出流程。工具历史删除在每次选择结束后检查 Chat 是否已关闭，再决定是否继续。单步 UI 回调和 Loading 动画定时器仍使用回调。
+历史浏览和工具历史删除在 task 内等待选择结果和共用的确认回调，使记录选择、操作选择和删除确认顺序执行。取消任一步即退出流程。工具历史删除在选定记录后和确认后都会检查 Chat 是否已关闭。单步 UI 回调和 Loading 动画定时器仍使用回调。
 
 ### EmmyLua 配置
 

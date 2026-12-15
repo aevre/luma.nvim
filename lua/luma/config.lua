@@ -31,6 +31,7 @@
 ---@field input_height? number
 ---@field border? string
 ---@field start_insert? boolean
+---@field confirm? "select"|"confirm"
 
 ---@class luma.UIConfig: luma.UIInput
 ---@field position "float"|"left"|"right"|"top"|"bottom"
@@ -39,6 +40,7 @@
 ---@field input_height number
 ---@field border string
 ---@field start_insert boolean
+---@field confirm "select"|"confirm"
 
 ---@class luma.KeyInput
 ---@field submit? string
@@ -120,6 +122,7 @@ local defaults = { ---@type luma.ConfigInput
     input_height = 0.18,
     border = "rounded",
     start_insert = true,
+    confirm = "select",
   },
   tools = {},
   keys = {
@@ -219,6 +222,9 @@ end
 ---@return luma.Config
 function M.setup(opts)
   local merged = vim.tbl_deep_extend("force", {}, vim.deepcopy(defaults), opts or {})
+  if merged.ui.confirm ~= "select" and merged.ui.confirm ~= "confirm" then
+    error("luma: ui.confirm must be 'select' or 'confirm'")
+  end
   merged.models = normalize_models(assert(merged.models))
   if merged.model == nil then
     merged.model = merged.models[1].name

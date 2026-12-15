@@ -71,7 +71,7 @@ luma.history({ scope = "tool", tool = "translate" })
 luma.history({ scope = "all" })
 ```
 
-This opens selectors and may prompt before deletion.
+This opens selectors and may prompt before deletion. The `ui.confirm` setup option controls the deletion prompt.
 
 ### Delete one entry
 

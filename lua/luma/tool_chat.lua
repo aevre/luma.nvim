@@ -133,13 +133,8 @@ local function delete_history(chat)
     if not item or chat.closing then
       return nil
     end
-    local choice = vim.async.await(
-      3,
-      vim.ui.select,
-      { "Cancel", "Delete" },
-      { prompt = "Delete this history entry? " }
-    )
-    if choice ~= "Delete" or chat.closing then
+    local confirmed = vim.async.await(1, require("luma.ui").confirm_delete)
+    if not confirmed or chat.closing then
       return nil
     end
     local ok, err = require("luma.history").delete(item.id, history_config(chat))

@@ -440,19 +440,15 @@ local function create_float()
       if not item then
         return
       end
-      vim.ui.select(
-        { "Delete", "Cancel" },
-        { prompt = "Delete this history entry? " },
-        function(choice)
-          if choice ~= "Delete" then
-            return
-          end
-          local ok, err = require("luma").history_delete(item.id, { scope = "chat" })
-          if not ok then
-            vim.notify("luma: " .. err, vim.log.levels.ERROR)
-          end
+      M.confirm_delete(function(confirmed)
+        if not confirmed or not self:valid() then
+          return
         end
-      )
+        local ok, err = require("luma").history_delete(item.id, { scope = "chat" })
+        if not ok then
+          vim.notify("luma: " .. err, vim.log.levels.ERROR)
+        end
+      end)
     end
   )
 
@@ -488,6 +484,18 @@ local function create_split()
   }))
   M.input:show()
   setup_completion()
+end
+
+---@param callback fun(confirmed: boolean)
+function M.confirm_delete(callback)
+  local prompt = "Delete this history entry?"
+  if require("luma.config").get().ui.confirm == "confirm" then
+    callback(vim.fn.confirm(prompt, "&Cancel\n&Delete", 1) == 2)
+  else
+    vim.ui.select({ "Cancel", "Delete" }, { prompt = prompt .. " " }, function(choice)
+      callback(choice == "Delete")
+    end)
+  end
 end
 
 ---Show existing hidden windows when possible; create a new group otherwise.

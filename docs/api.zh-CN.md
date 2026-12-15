@@ -71,7 +71,7 @@ luma.history({ scope = "tool", tool = "translate" })
 luma.history({ scope = "all" })
 ```
 
-该函数会打开选择器，删除前可能弹出确认。
+该函数会打开选择器，删除前可能弹出确认。通过 `ui.confirm` 配置删除确认的方式。
 
 ### 删除一条记录
 

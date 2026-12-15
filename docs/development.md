@@ -32,7 +32,7 @@ Reuse those types in other modules. Keep nilability and callback signatures cons
 
 A provider request returns a `vim.async.Task` with `kill()` for existing callers. The main Chat task owns web search and its provider child, so cancelling the parent closes whichever operation is active. The public handle returned by `ctx.generate()` exposes both `cancel()` and `kill()`.
 
-History browsing and tool-history deletion await `vim.ui.select()` inside tasks so selection, action, and confirmation run sequentially. Cancelling a selection exits the flow. Tool-history deletion checks whether its chat has closed after each selection, before continuing. Single-step UI callbacks and the loading animation's timer remain callback-based.
+History browsing and tool-history deletion await selections and the shared confirmation callback inside tasks so these steps run sequentially. Cancelling any step exits the flow. Tool-history deletion checks whether its chat has closed after selecting an entry and after confirmation. Single-step UI callbacks and the loading animation's timer remain callback-based.
 
 ### EmmyLua configuration
 

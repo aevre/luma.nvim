@@ -90,10 +90,13 @@ ui = {
   input_height = 0.18,
   border = "rounded",
   start_insert = true,
+  confirm = "select",
 }
 ```
 
 `position` 支持 `float`、`left`、`right`、`top` 和 `bottom`。小于 1 的 width 和 height 会按编辑器尺寸计算。
+
+`confirm` 控制交互式删除历史记录时的确认方式。默认 `"select"` 使用 `vim.ui.select()`，设为 `"confirm"` 则使用 Neovim 原生的 `vim.fn.confirm()`。两种方式都将取消放在首位，记录和操作列表均使用 `vim.ui.select()`。
 
 ## 键位
 
