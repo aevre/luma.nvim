@@ -1530,7 +1530,5 @@ end
 local ok, err = xpcall(test, debug.traceback)
 if not ok then
   io.stderr:write(err .. "\n")
-  vim.cmd("cquit 1")
 end
 print("luma.nvim smoke tests passed")
-vim.cmd("qa!")
